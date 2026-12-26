@@ -1,0 +1,68 @@
+[project]
+name = "ai-lab-autopilot"
+version = "0.1.0"
+description = "Workspace root for AI Lab Autopilot"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/server", "apps/mcp-server", "apps/agent", "packages/contracts"]
+
+[dependency-groups]
+dev = [
+  "httpx>=0.29,<1",
+  "import-linter>=2.18,<3",
+  "mypy>=2.5,<3",
+  "pytest>=9.2,<10",
+  "pytest-asyncio>=1.5,<2",
+  "ruff>=0.17.8,<0.18",
+  "types-psutil>=7.2",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# S = security checks, including shell=True and eval.
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = [
+  "apps/server/src", "apps/mcp-server/src", "apps/agent/src", "packages/contracts/src", "scripts",
+]
+
+[[tool.mypy.overrides]]
+module = ["asyncpg.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["apps", "packages"]
+addopts = "--import-mode=importlib --strict-markers -ra"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["db: needs the PostgreSQL container from compose.yaml"]
+
+# Boundaries from docs/ARCHITECTURE.md section 4.
+[tool.importlinter]
+root_packages = ["autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_contracts"]
+
+[[tool.importlinter.contracts]]
+name = "Apps never import each other"
+type = "independence"
+modules = ["autopilot_server", "autopilot_mcp", "autopilot_agent"]
+
+[[tool.importlinter.contracts]]
+name = "Shared packages never import apps"
+type = "forbidden"
+source_modules = ["autopilot_contracts"]
+forbidden_modules = ["autopilot_server", "autopilot_mcp", "autopilot_agent"]
