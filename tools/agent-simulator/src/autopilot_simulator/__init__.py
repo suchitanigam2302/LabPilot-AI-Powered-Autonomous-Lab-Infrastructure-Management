@@ -45,6 +45,7 @@ def sample(scenario: str, ts: datetime) -> dict[str, Any]:
 class Report:
     statuses: Counter[int] = field(default_factory=Counter)
     seconds: dict[str, list[float]] = field(default_factory=dict)
+    connection_errors: int = 0
 
     def summary(self) -> dict[str, Any]:
         def percentile(values: list[float], share: float) -> int:
@@ -52,6 +53,7 @@ class Report:
 
         return {
             "responses": dict(self.statuses),
+            "connection_errors": self.connection_errors,
             "latency_ms": {
                 path: {"requests": len(v), "p50": percentile(v, 0.5), "p95": percentile(v, 0.95)}
                 for path, v in self.seconds.items()
@@ -165,17 +167,22 @@ class SimulatedComputer:
         upload = beat + random.uniform(0, 30)
         while (now := min(beat, upload)) < until:
             await asyncio.sleep(max(0, now - asyncio.get_running_loop().time()))
-            if beat <= upload:
-                await self.heartbeat()
+            beats = beat <= upload
+            if beats:
                 beat += every
             else:
-                await self.send()
                 upload += 60
+            try:
+                await (self.heartbeat() if beats else self.send())
+            except httpx.TransportError:
+                # Like a real agent, carry on after a dropped connection.
+                self.report.connection_errors += 1
 
 
 async def simulate(args: argparse.Namespace, token: str) -> Report:
     report = Report()
-    limits = httpx.Limits(max_connections=100)
+    # Shorter than the server's 5 seconds, so it never closes a connection while we use it.
+    limits = httpx.Limits(max_connections=100, keepalive_expiry=3)
     async with httpx.AsyncClient(base_url=args.server, limits=limits, timeout=30) as http:
         computers = [
             SimulatedComputer(

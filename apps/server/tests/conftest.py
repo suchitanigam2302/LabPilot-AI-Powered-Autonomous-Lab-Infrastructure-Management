@@ -39,6 +39,7 @@ ENV_FILE = SERVER_DIR.parents[1] / ".env"
 TEST_DATABASE = os.environ.get("AUTOPILOT_TEST_DATABASE", "autopilot_test")
 ORIGIN = "https://testserver"
 SERVICE_SECRET = "test-service-secret-that-is-long-enough"  # noqa: S105 - test value
+WORKER_SECRET = "test-worker-secret-that-is-long-enough"  # noqa: S105 - test value
 PASSWORD = "correct horse battery"  # noqa: S105 - test value
 
 
@@ -305,6 +306,16 @@ class College:
         created: dict[str, Any] = response.json()
         return created
 
+    def enable_ai(self, enabled: bool = True, limit: int | None = None) -> Response:
+        body = {"enabled": enabled, "daily_limit": limit, "reason": "Help the technicians"}
+        response = self.admin.call("PUT", f"{self.path}/ai-settings", body)
+        assert response.status_code == 200, response.text
+        return response
+
+    def diagnose(self, computer_id: str, by: Person | None = None, **changes: Any) -> Response:
+        body = {"computer_id": computer_id, "symptom": "slow"} | changes
+        return (by or self.admin).post(f"{self.path}/diagnoses", body)
+
     def add(self, person: Person, role: str, lab_id: str | None = None) -> Person:
         invitation = self.admin.post(
             f"{self.path}/invitations", {"email": person.email, "role": role, "lab_id": lab_id}
@@ -330,6 +341,8 @@ def api_settings(**changes: Any) -> ApiSettings:
         "app_secret_key": SecretStr("test-secret-key-that-is-long-enough"),
         "token_signing_secret": SecretStr("test-token-secret-that-is-long-enough"),
         "mcp_service_secret": SecretStr(SERVICE_SECRET),
+        "worker_service_secret": SecretStr(WORKER_SECRET),
+        "ai_provider": "fake",
         "web_origins": [ORIGIN],
         "open_registration": True,
         "registrations_per_hour_per_ip": 100_000,
@@ -365,6 +378,20 @@ class World:
             engine = create_engine(settings)
             job = Job(uuid4(), "default", "health.evaluate", UUID(college.id), {}, 1, 1)
             await tasks.evaluate_health(engine, job)
+            await tasks.check_alert_rules(engine, job)
+            await engine.dispose()
+
+        asyncio.run(work())
+
+    def clean_up(self) -> None:
+        async def work() -> None:
+            settings = Settings(
+                app_env="test", database_url=PostgresDsn(database_url("app_worker"))
+            )
+            engine = create_engine(settings)
+            await tasks.clean_up(
+                engine, Job(uuid4(), "default", "metrics.clean_up", None, {}, 1, 1)
+            )
             await engine.dispose()
 
         asyncio.run(work())
@@ -395,6 +422,7 @@ class World:
         return person
 
     sql = staticmethod(run_sql)
+    database_url = staticmethod(database_url)
     settings = staticmethod(api_settings)
 
     def audit(self, college: College) -> list[tuple[str, str]]:

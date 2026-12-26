@@ -10,7 +10,7 @@ Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 | `/api/v1` | Web app | Session cookie | Yes |
 | `/agent/v1` | Monitor agents | Device credential | Yes |
 | `/ai/v1` | MCP server, for one AI client | Exchanged token | No, blocked at the proxy |
-| `/internal/v1` | MCP server | Service secret | No, blocked at the proxy |
+| `/internal/v1` | MCP server and worker | One service secret each | No, blocked at the proxy |
 
 A credential for one surface is never accepted on another.
 
@@ -44,12 +44,12 @@ Errors use `application/problem+json` (RFC 9457):
 | 401 | `not_authenticated`, `session_expired`, `credential_revoked`, `mfa_required`, `invalid_credentials` |
 | 403 | `permission_denied`, `distinct_approver_required`, `reauthentication_required`, `mfa_setup_required`, `csrf_failed`, `origin_not_allowed`, `organization_suspended`, `maintenance_disabled`, `monitoring_disabled`, `ai_disabled` |
 | 404 | `not_found`; also used for resources outside the caller's scope |
-| 409 | `invalid_state`, `duplicate_request`, `request_changed`, `identity_conflict`, `executor_not_installed`, `action_not_supported`, `limit_reached`, `proposal_limit_reached` |
+| 409 | `invalid_state`, `duplicate_request`, `request_changed`, `identity_conflict`, `executor_not_installed`, `action_not_supported`, `limit_reached`, `proposal_limit_reached`, `diagnosis_running`, `description_changed` |
 | 411, 413 | `length_required`, `request_too_large`: bodies need a `Content-Length` of at most 256 KB |
 | 422 | `validation_failed`, with a list of fields; `invalid_params` for an action |
 | 426 | `agent_upgrade_required` |
 | 429 | `rate_limited`, `diagnosis_quota_exceeded`; includes `Retry-After` |
-| 503 | `temporarily_unavailable` |
+| 503 | `temporarily_unavailable`, `ai_not_configured` |
 
 ## 3. Web API: identity and administration
 
@@ -84,8 +84,9 @@ Paths below `/orgs/{org_id}` are written as `…`. The organization is always ex
 | `DELETE …/mcp-sessions/{id}` | technician | Disconnect your own AI client; an org_admin can disconnect any |
 | `PUT …/monitoring` | org_admin | Turn all monitoring on or off; requires a reason |
 | `GET, PUT …/process-monitoring` | org_admin | See the catalog with explanations; turn on or off and select keys; requires a reason |
+| `GET …/ai-settings` | viewer | Whether AI diagnosis is on, its limit and use, and which provider answers |
 | `PUT …/ai-settings` | org_admin | Turn AI diagnosis on or off and set the daily limit; requires a reason |
-| `GET …/audit-events` | org_admin | Newest first; filter by `event_type` and `actor_id` |
+| `GET …/audit-events` | org_admin | Newest first; filter by `event_type`, `category` (the part before the dot) and `actor_id` |
 
 Turning monitoring off:
 
@@ -103,7 +104,7 @@ A key outside the catalog returns `422`. There is no field for a custom process 
 
 **Registration.** `OPEN_REGISTRATION` controls whether anyone can create an account and an organization. It is on in local development and **off by default everywhere else**, because email addresses are not verified yet. With it off, people join by invitation, and an operator command creates an organization and invites its first administrator.
 
-The `ai-settings` route is not implemented yet. It arrives with AI diagnosis, so nobody consents to something that does not exist.
+Raising the daily AI limit also needs a recent password confirmation. Lowering it does not.
 
 ## 4. Web API: operations
 
@@ -112,6 +113,8 @@ The `ai-settings` route is not implemented yet. It arrives with AI diagnosis, so
 | Method and path | Minimum role | Purpose |
 |---|---|---|
 | `GET …/overview` | viewer | Number of computers in each health state |
+| `GET …/dashboard` | viewer | Health, current averages, labs, computers that need attention, alerts, outages, and requests that wait for the caller |
+| `GET …/dashboard/metrics` | viewer | Average use over time, for every visible lab or one `lab_id` |
 | `GET …/labs` | viewer | Labs visible to the caller |
 | `POST …/labs` | org_admin | Create a lab |
 | `GET, PATCH …/labs/{lab_id}` | viewer, lab_admin | Read or update, including operating hours |
@@ -139,7 +142,7 @@ The `ai-settings` route is not implemented yet. It arrives with AI diagnosis, so
 
 Gaps are omitted rather than filled, so charts show missing data honestly.
 
-### Alerts (planned)
+### Alerts
 
 | Method and path | Minimum role | Purpose |
 |---|---|---|
@@ -151,43 +154,57 @@ Gaps are omitted rather than filled, so charts show missing data honestly.
 
 Alerts resolve when the condition clears. People can acknowledge but not close them, so an alert's status always reflects the machine.
 
-### Diagnoses (planned)
+Changing anything but a rule's name ends its active alerts, and the next check opens them again if they still apply. The measure, service and lab of a rule never change. Deleting a rule keeps its old alerts.
+
+The dashboard counts only labs that the caller can see. Its averages use computers with a reading from the last 10 minutes, and `reporting` says how many those are.
+
+### Diagnoses
 
 | Method and path | Minimum role | Purpose |
 |---|---|---|
 | `POST …/diagnoses` | technician | Returns `202` |
 | `POST …/diagnoses/description-preview` | technician | Returns the sanitized text for confirmation; stores and logs nothing |
 | `GET …/diagnoses` | viewer | List by computer or alert |
-| `GET …/diagnoses/{id}` | viewer | Status, report and tool steps |
+| `GET …/diagnoses/{id}` | viewer | Status, report, tool steps and proposed actions |
 | `GET …/diagnoses/{id}/sent-data` | org_admin | Exactly what was sent to Gemini |
 
 ```json
 { "computer_id": "0199…", "alert_id": "0199…", "symptom": "slow", "description": "slow after login since the last update" }
 ```
 
-`symptom` is one of `slow`, `unresponsive`, `no_space`, `network_problem`, `overheating`, `unexpected_restarts`, `service_problem` or `other`. `description` is optional and must already be [sanitized](ARCHITECTURE.md#75-data-sent-to-google): the server sanitizes it again and returns `409 description_changed` if the result differs. Requests return `403 ai_disabled` or `403 monitoring_disabled` when that setting is off.
+`symptom` is one of `slow`, `freezing`, `unexpected_restarts`, `overheating`, `disk_space`, `network`, `printing`, `clock` or `other`. `description` is optional and must already be [sanitized](ARCHITECTURE.md#75-data-sent-to-google): the server sanitizes it again and returns `409 description_changed` if the result differs. Requests return `403 ai_disabled` or `403 monitoring_disabled` when that setting is off, `409 diagnosis_running` while the computer already has one, and `503 ai_not_configured` when the platform has no AI provider.
 
-Completed response:
+Completed response, shortened:
 
 ```json
 {
   "id": "0199…",
   "status": "completed",
+  "provider": "gemini",
   "model": "gemini-3.8-flash",
   "report": {
-    "summary": "The system drive is nearly full, mostly due to old temporary files.",
+    "summary": "The system drive is nearly full.",
     "probable_causes": [
-      {"cause": "System drive at 96%", "confidence": "high", "evidence_ids": ["step-2"]}
+      {"cause": "Old temporary files fill the drive", "confidence": "medium", "evidence_ids": ["E2"]}
     ],
-    "evidence": [
-      {"id": "step-2", "tool": "get_metrics", "observation": "Disk usage rose from 88% to 96% in 7 days"}
-    ],
+    "evidence": [{"id": "E2", "finding": "The system drive is 96% full"}],
     "recommendations": ["Move large course files to shared storage"],
-    "proposed_action_ids": ["0199…"],
-    "limitations": ["File-level disk usage is not collected"]
-  }
+    "limitations": ["The size of single folders is not collected"]
+  },
+  "steps": [{"seq": 2, "evidence_id": "E2", "tool_name": "get_computer", "outcome": "ok"}],
+  "proposals": [{"action_key": "clear_temp_files", "status": "pending_approval"}]
 }
 ```
+
+A failed diagnosis has a `failure_code` and no report:
+
+| Cause | Codes |
+|---|---|
+| Something was turned off | `ai_disabled`, `monitoring_disabled`, `computer_retired` |
+| The person lost access | `invalid_token`, `permission_denied`, `mfa_setup_required` |
+| The platform | `ai_not_configured`, `mcp_unavailable`, `interrupted`, `waited_too_long`, `timed_out`, `internal_error` |
+| The provider | `provider_unavailable`, `provider_refused`, `provider_unexpected_reply` |
+| A check stopped it | `egress_blocked`, `invalid_report` |
 
 ### Actions
 
@@ -374,13 +391,14 @@ Only the MCP server calls these routes, with an exchanged token. The response mo
 | `GET /ai/v1/computers/{id}/metric-summary` | `metrics:read` |
 | `GET /ai/v1/computers/{id}/lab-comparison` | `metrics:read` |
 | `GET /ai/v1/computers/{id}/diagnostic-report` | `metrics:read` |
+| `GET /ai/v1/computers/{id}/alerts` | `metrics:read` |
 | `GET /ai/v1/computers/{id}/available-actions` | `actions:read` |
 | `GET /ai/v1/computers/{id}/action-history` | `actions:read` |
 | `GET /ai/v1/action-requests/{id}` | `actions:read` |
 | `POST /ai/v1/action-proposals` | `actions:propose` |
 
 - Response models are separate from the web models, so adding a field to a web page can never expose it to AI.
-- Every call checks that the session is active, that AI clients and monitoring are on, and the person's current role.
+- Every call checks that the session is active, that monitoring is on, and the person's current role. It also checks the matching switch: AI clients for staff, AI diagnosis for the assistant.
 - Every authorized call is audited, including those that then fail.
 - `system-processes` returns `available: false` when process monitoring is off.
 
@@ -390,6 +408,7 @@ Only the MCP server calls these routes, with an exchanged token. The response mo
 |---|---|
 | `POST /internal/v1/token-exchange` | Exchange an AI client's token for an `/ai/v1` token with the same rights and at most 5 minutes |
 | `GET /internal/v1/jwks.json` | Public key for verifying tokens |
+| `POST /internal/v1/diagnoses/{id}/mcp-token` | For the worker only: the single 5-minute token of a running diagnosis |
 
 Claims of an exchanged token:
 
@@ -410,7 +429,7 @@ Claims of an exchanged token:
 - Effective permission is the **intersection** of the token's scopes and the person's *current* role. Removing a role takes effect at once.
 - Requests made with such a token are always recorded as `requester_type = "ai"`. The client cannot override this.
 - These tokens work only on `/ai/v1`. All other routes refuse them, so a new web route cannot be exposed to AI by accident.
-- The planned diagnosis worker gets its own route for tokens that are also bound to one computer.
+- A diagnosis token works for one computer only. Every other computer looks nonexistent, and lists of labs are refused. It stops working when the diagnosis ends.
 
 ## 8. Contract tests
 

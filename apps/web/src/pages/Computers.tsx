@@ -1,9 +1,23 @@
 import { useCallback, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, listAll, type Schemas } from '../api/client'
 import { HealthBadge, healthLabels, type Health } from '../components/Health'
-import { ActionButton, CopyBox, Field, Form, Loaded, Notice, Section, Select, Table } from '../components/ui'
-import { formatAgo, formatPercent, formatTime } from '../lib/format'
+import { Meter } from '../components/Usage'
+import {
+  ActionButton,
+  Card,
+  CopyBox,
+  Empty,
+  Field,
+  Form,
+  Loaded,
+  Notice,
+  PageTitle,
+  Section,
+  Select,
+  Table,
+} from '../components/ui'
+import { formatAgo, formatTime } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
 import { usePolling } from '../lib/usePolling'
 import { useOrganization } from './Organization'
@@ -53,7 +67,15 @@ function Enrollment({ labs }: { labs: Lab[] }) {
               </option>
             ))}
           </Select>
-          <Field label="Number of computers" name="max_uses" type="number" min={1} max={500} defaultValue={1} required />
+          <Field
+            label="Number of computers"
+            name="max_uses"
+            type="number"
+            min={1}
+            max={500}
+            defaultValue={1}
+            required
+          />
           <Select label="Valid for" name="valid_hours" defaultValue="24">
             <option value="1">1 hour</option>
             <option value="24">1 day</option>
@@ -95,6 +117,40 @@ function Enrollment({ labs }: { labs: Lab[] }) {
   )
 }
 
+export function ComputerTable({ computers }: { computers: Computer[] }) {
+  const { path } = useOrganization()
+  const sorted = computers.toSorted(
+    (a, b) => order.indexOf(a.health) - order.indexOf(b.health) || a.name.localeCompare(b.name),
+  )
+  return (
+    <Table head={['Computer', 'Health', 'Processor', 'Memory', 'Fullest drive', 'Last seen']}>
+      {sorted.map((computer) => (
+        <tr key={computer.id}>
+          <td>
+            <Link className="font-medium text-sky-900 underline" to={`${path}/computers/${computer.id}`}>
+              {computer.name}
+            </Link>
+            <span className="block text-slate-600">{computer.lab_name}</span>
+          </td>
+          <td>
+            <HealthBadge health={computer.health} />
+          </td>
+          <td>
+            <Meter value={computer.latest?.cpu_percent} />
+          </td>
+          <td>
+            <Meter value={computer.latest?.memory_percent} />
+          </td>
+          <td>
+            <Meter value={computer.latest?.disk_max_percent} />
+          </td>
+          <td className="whitespace-nowrap">{formatAgo(computer.last_seen_at)}</td>
+        </tr>
+      ))}
+    </Table>
+  )
+}
+
 export function Computers() {
   const { path } = useOrganization()
   const load = useCallback(
@@ -106,84 +162,83 @@ export function Computers() {
   )
   const fleet = useLoad(load)
   usePolling(fleet.reload)
-  const [lab, setLab] = useState('')
-  const [health, setHealth] = useState('')
+  // Kept in the address, so a filtered list can be opened from the dashboard.
+  const [params, setParams] = useSearchParams()
+  const lab = params.get('lab') ?? ''
+  const health = params.get('health') ?? ''
   const [search, setSearch] = useState('')
+  const choose = (name: string, value: string) => {
+    setParams(
+      (old) => {
+        if (value) old.set(name, value)
+        else old.delete(name)
+        return old
+      },
+      { replace: true },
+    )
+  }
 
   return (
-    <Loaded {...fleet}>
-      {({ computers, labs }) => {
-        const inLab = computers.filter((c) => !lab || c.lab_id === lab)
-        const shown = inLab
-          .filter((c) => !health || c.health === health)
-          .filter((c) => `${c.name} ${c.hostname}`.toLowerCase().includes(search.trim().toLowerCase()))
-          .sort((a, b) => order.indexOf(a.health) - order.indexOf(b.health) || a.name.localeCompare(b.name))
-        const counts = order
-          .map((state) => [state, inLab.filter((c) => c.health === state).length] as const)
-          .filter(([, count]) => count > 0)
-        const manageable = labs.filter((l) => l.can_update)
-        return (
-          <>
-            {computers.length === 0 ? (
-              <p>
-                {labs.length === 0
-                  ? 'Add a lab first. Then you can add its computers here.'
-                  : 'No computers yet. Create an enrollment token, then install the agent on each computer.'}
-              </p>
-            ) : (
-              <>
-                <div className="grid max-w-2xl gap-4 sm:grid-cols-3">
-                  <Select label="Lab" value={lab} onChange={(event) => setLab(event.target.value)}>
-                    <option value="">All labs</option>
-                    {labs.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select label="Health" value={health} onChange={(event) => setHealth(event.target.value)}>
-                    <option value="">Any</option>
-                    {order.map((state) => (
-                      <option key={state} value={state}>
-                        {healthLabels[state].name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Field label="Search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-                </div>
-                <ul aria-label="Summary" className="my-6 flex flex-wrap gap-6 text-sm">
-                  {counts.map(([state, count]) => (
-                    <li key={state} className="flex items-center gap-2">
-                      <strong className="text-xl">{count}</strong> <HealthBadge health={state} />
-                    </li>
-                  ))}
-                </ul>
-                <Table head={['Computer', 'Health', 'Processor', 'Memory', 'Fullest drive', 'Last seen']}>
-                  {shown.map((computer) => (
-                    <tr key={computer.id}>
-                      <td>
-                        <Link className="font-medium text-sky-900 underline" to={computer.id}>
-                          {computer.name}
-                        </Link>
-                        <span className="block text-slate-600">{computer.lab_name}</span>
-                      </td>
-                      <td>
-                        <HealthBadge health={computer.health} />
-                      </td>
-                      <td>{formatPercent(computer.latest?.cpu_percent)}</td>
-                      <td>{formatPercent(computer.latest?.memory_percent)}</td>
-                      <td>{formatPercent(computer.latest?.disk_max_percent)}</td>
-                      <td>{formatAgo(computer.last_seen_at)}</td>
-                    </tr>
-                  ))}
-                </Table>
-                {shown.length === 0 && <p className="mt-4 text-sm">No computers match these filters.</p>}
-              </>
-            )}
-            {manageable.length > 0 && <Enrollment labs={manageable} />}
-          </>
-        )
-      }}
-    </Loaded>
+    <>
+      <PageTitle title="Computers" about="Readings refresh by themselves every 30 seconds." />
+      <Loaded {...fleet}>
+        {({ computers, labs }) => {
+          const shown = computers
+            .filter((c) => !lab || c.lab_id === lab)
+            .filter((c) => !health || c.health === health)
+            .filter((c) => `${c.name} ${c.hostname}`.toLowerCase().includes(search.trim().toLowerCase()))
+          const manageable = labs.filter((l) => l.can_update)
+          return (
+            <>
+              <Card>
+                {computers.length === 0 ? (
+                  <Empty>
+                    {labs.length === 0
+                      ? 'Add a lab first. Then you can add its computers here.'
+                      : 'No computers yet. Create an enrollment token, then install the agent on each computer.'}
+                  </Empty>
+                ) : (
+                  <>
+                    <div className="mb-6 grid max-w-3xl gap-4 sm:grid-cols-3">
+                      <Select label="Lab" value={lab} onChange={(event) => choose('lab', event.target.value)}>
+                        <option value="">All labs</option>
+                        {labs.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.name}
+                          </option>
+                        ))}
+                      </Select>
+                      <Select label="Health" value={health} onChange={(event) => choose('health', event.target.value)}>
+                        <option value="">Any</option>
+                        {order.map((state) => (
+                          <option key={state} value={state}>
+                            {healthLabels[state].name}
+                          </option>
+                        ))}
+                      </Select>
+                      <Field
+                        label="Search"
+                        type="search"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                      />
+                    </div>
+                    <p className="mb-3 text-sm text-slate-600">
+                      {shown.length} of {computers.length} computers
+                    </p>
+                    {shown.length > 0 ? (
+                      <ComputerTable computers={shown} />
+                    ) : (
+                      <Empty>No computers match these filters.</Empty>
+                    )}
+                  </>
+                )}
+              </Card>
+              {manageable.length > 0 && <Enrollment labs={manageable} />}
+            </>
+          )
+        }}
+      </Loaded>
+    </>
   )
 }

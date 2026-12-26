@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ApiError } from '../api/client'
 
-/** Load data when the component mounts, when the loader changes, and on request. */
+type State<T> = { load?: () => Promise<T>; data?: T; error?: Error }
+
+/**
+ * Load data when the component mounts, when the loader changes, and on request.
+ *
+ * A failed refresh keeps the last data only if the server was unreachable or
+ * broken. If the server says no, for example because access ended, nothing old stays.
+ */
 export function useLoad<T>(load: () => Promise<T>) {
-  const [data, setData] = useState<T>()
-  const [error, setError] = useState<Error>()
+  const [state, setState] = useState<State<T>>({})
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
     let current = true
     load().then(
-      (value) => {
-        if (!current) return
-        setData(value)
-        setError(undefined)
+      (data) => {
+        if (current) setState({ load, data })
       },
-      (reason: Error) => {
-        if (current) setError(reason)
+      (error: Error) => {
+        if (!current) return
+        const temporary = error instanceof ApiError && (error.status === 0 || error.status >= 500)
+        setState((old) => ({ load, error, data: temporary && old.load === load ? old.data : undefined }))
       },
     )
     return () => {
@@ -24,5 +31,5 @@ export function useLoad<T>(load: () => Promise<T>) {
   }, [load, version])
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
-  return { data, error, reload }
+  return { data: state.data, error: state.error, reload }
 }

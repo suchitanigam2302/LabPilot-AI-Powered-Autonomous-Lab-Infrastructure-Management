@@ -6,7 +6,7 @@ PendingSession, CurrentAgent, RequireOrg, AiClient or OurService. A test enforce
 
 import hmac
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from ipaddress import ip_address
 from typing import Annotated, Any
@@ -219,6 +219,8 @@ class Access:
     actor: audit.Actor
     org_role: Role | None
     lab_roles: dict[UUID, Role]
+    # Set for an AI diagnosis, which may see one computer only.
+    only_computer: UUID | None = field(default=None, kw_only=True)
 
     def role_in(self, lab_id: UUID) -> Role | None:
         return highest(self.org_role, self.lab_roles.get(lab_id))

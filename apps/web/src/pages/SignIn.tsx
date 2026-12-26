@@ -10,10 +10,13 @@ const PASSWORD_HINT = 'At least 12 characters. Do not include your name or email
 
 export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="mx-auto max-w-sm px-6 py-16">
-      <p className="text-sm font-medium text-slate-600">AI Lab Autopilot</p>
-      <h1 className="mt-1 mb-6 text-2xl font-semibold">{title}</h1>
-      {children}
+    <main className="mx-auto max-w-md px-4 py-10 sm:py-16">
+      <title>{`${title} · AI Lab Autopilot`}</title>
+      <div className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
+        <p className="text-sm font-medium text-slate-600">AI Lab Autopilot</p>
+        <h1 className="mt-1 mb-6 text-2xl font-semibold">{title}</h1>
+        {children}
+      </div>
     </main>
   )
 }
@@ -130,9 +133,7 @@ export function AcceptInvitation() {
   const navigate = useNavigate()
   // The token is in the URL fragment, which browsers never send to servers.
   const [token] = useState(() => window.location.hash.slice(1))
-  const [load] = useState(
-    () => () => api<Schemas['InvitationPreview']>('POST', '/invitations/preview', { token }),
-  )
+  const [load] = useState(() => () => api<Schemas['InvitationPreview']>('POST', '/invitations/preview', { token }))
   const preview = useLoad(load)
 
   async function accept(details: Record<string, string>) {
@@ -152,11 +153,7 @@ export function AcceptInvitation() {
             </p>
             {me && <Form submit="Accept invitation" onSubmit={accept} />}
             {!me && invitation.account_exists && (
-              <Link
-                className="text-sky-800 underline"
-                to="/sign-in"
-                state={{ next: `/invite#${token}` }}
-              >
+              <Link className="text-sky-800 underline" to="/sign-in" state={{ next: `/invite#${token}` }}>
                 Sign in to accept
               </Link>
             )}

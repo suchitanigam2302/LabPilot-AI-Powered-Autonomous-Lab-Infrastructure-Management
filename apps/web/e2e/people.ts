@@ -26,7 +26,8 @@ export async function register({ page, name, email }: Awaited<ReturnType<typeof 
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByRole('heading', { name: 'Organizations' })).toBeVisible()
+  // The first request after a start is slow, because hashing a password takes effort.
+  await expect(page.getByRole('heading', { name: 'Organizations' })).toBeVisible({ timeout: 20_000 })
 }
 
 export async function turnOnMfa(page: Page): Promise<string[]> {
@@ -40,4 +41,22 @@ export async function turnOnMfa(page: Page): Promise<string[]> {
   const codes = await items.allInnerTexts()
   await page.getByRole('button', { name: 'I saved them' }).click()
   return codes
+}
+
+/** A page in the organization's menu. Names may carry a count, such as "Alerts 2 active". */
+export const menu = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Organization' }).getByRole('link', { name: new RegExp(`^${name}`) })
+
+export async function createCollege(page: Page, name: string) {
+  await page.goto('/')
+  await page.getByLabel('Name').fill(name)
+  await page.getByRole('button', { name: 'Create organization' }).click()
+  await expect(page.getByTestId('organization')).toHaveText(name)
+}
+
+export async function addLab(page: Page, name: string) {
+  await menu(page, 'Labs').click()
+  await page.getByLabel('Name').fill(name)
+  await page.getByRole('button', { name: 'Add lab' }).click()
+  await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
 }

@@ -5,7 +5,15 @@ from zoneinfo import available_timezones
 
 from autopilot_action_catalog import CATALOG as ACTIONS
 from autopilot_action_catalog import Risk
-from autopilot_contracts.ai import BlockedBy, Health, RequestStatus
+from autopilot_contracts.ai import (
+    AlertMetric,
+    AlertSeverity,
+    AlertStatus,
+    BlockedBy,
+    Health,
+    RequestStatus,
+    Symptom,
+)
 from autopilot_process_catalog import CATALOG
 from pydantic import (
     AfterValidator,
@@ -18,7 +26,9 @@ from pydantic import (
     model_validator,
 )
 
+from autopilot_server.alerts import SERVICES
 from autopilot_server.authz import Role
+from autopilot_server.diagnoses import ModelReport
 from autopilot_server.security import MIN_PASSWORD_LENGTH
 from autopilot_server.tokens import Scope
 
@@ -662,3 +672,231 @@ class CreatedMcpSession(McpSession):
     # Returned once and never stored.
     token: str
     server_url: str
+
+
+# --- Alerts ---
+
+
+class AlertRuleFields(BaseModel):
+    name: str
+    metric: AlertMetric
+    threshold: float | None
+    recovery_threshold: float | None
+    service_key: str | None
+    duration_minutes: int
+    severity: AlertSeverity
+
+
+class AlertRule(AlertRuleFields):
+    id: UUID
+    # Null applies to every lab.
+    lab_id: UUID | None
+    lab_name: str | None
+    service_title: str | None
+    enabled: bool
+    active_alerts: int
+    can_manage: bool
+
+
+Threshold = Annotated[float, Field(ge=1, le=100)]
+Recovery = Annotated[float, Field(ge=0, le=99)]
+AlertDuration = Annotated[int, Field(ge=5, le=60)]
+
+
+class CreateAlertRuleRequest(Request):
+    name: Annotated[str, text_field(1, 100)]
+    lab_id: UUID | None = None
+    metric: AlertMetric
+    threshold: Threshold | None = None
+    recovery_threshold: Recovery | None = None
+    service_key: str | None = None
+    duration_minutes: AlertDuration = 10
+    severity: AlertSeverity
+
+    @model_validator(mode="after")
+    def fields_fit_the_metric(self) -> Self:
+        if self.metric in ("offline", "service_down"):
+            if self.threshold is not None or self.recovery_threshold is not None:
+                raise ValueError("this metric has no threshold")
+        elif self.threshold is None or self.recovery_threshold is None:
+            raise ValueError("this metric needs a threshold and a recovery threshold")
+        elif self.recovery_threshold >= self.threshold:
+            raise ValueError("the recovery threshold must be lower than the threshold")
+        if (self.metric == "service_down") != (self.service_key in SERVICES):
+            raise ValueError("choose a service for this metric only")
+        return self
+
+
+class UpdateAlertRuleRequest(Request):
+    """Null leaves a field unchanged. The metric, service and lab of a rule never change."""
+
+    name: Annotated[str, text_field(1, 100)] | None = None
+    threshold: Threshold | None = None
+    recovery_threshold: Recovery | None = None
+    duration_minutes: AlertDuration | None = None
+    severity: AlertSeverity | None = None
+    enabled: bool | None = None
+
+
+class Alert(BaseModel):
+    id: UUID
+    computer_id: UUID
+    computer_name: str
+    lab_id: UUID
+    lab_name: str
+    rule_id: UUID
+    status: AlertStatus
+    severity: AlertSeverity
+    # The rule as it was when the alert opened.
+    rule: AlertRuleFields
+    service_title: str | None
+    trigger_value: float | None
+    last_value: float | None
+    opened_at: datetime
+    acknowledged_at: datetime | None
+    acknowledged_by_name: str | None
+    resolved_at: datetime | None
+    resolution: Literal["recovered", "rule_changed", "monitoring_off", "computer_retired"] | None
+    can_acknowledge: bool
+
+
+# --- Dashboard ---
+
+
+class LabOutage(BaseModel):
+    """Most of a lab went offline, so the likely cause is power or the network."""
+
+    lab_id: UUID
+    lab_name: str
+    offline: int
+    computers: int
+
+
+class LabSummary(BaseModel):
+    id: UUID
+    name: str
+    location: str
+    computers: int
+    health: list[HealthCount]
+    reporting: int
+    cpu_percent: float | None
+    memory_percent: float | None
+    disk_max_percent: float | None
+    active_alerts: int
+
+
+class AlertCounts(BaseModel):
+    """Alerts that have not ended."""
+
+    critical: int
+    warning: int
+    info: int
+
+
+class Dashboard(BaseModel):
+    generated_at: datetime
+    monitoring_enabled: bool
+    computers: int
+    # Averages use only computers with a reading from the last 10 minutes.
+    reporting: int
+    cpu_percent: float | None
+    memory_percent: float | None
+    disk_max_percent: float | None
+    health: list[HealthCount]
+    labs: list[LabSummary]
+    # The computers in the worst condition, at most eight.
+    attention: list[Computer]
+    alerts: AlertCounts
+    outages: list[LabOutage]
+    pending_requests: int
+    # Those that the caller may decide on.
+    pending_for_you: int
+    running_actions: int
+
+
+# --- AI diagnosis ---
+
+
+class AiSettingsRequest(Request):
+    enabled: bool
+    daily_limit: Annotated[int, Field(ge=1, le=1000)] | None = None
+    reason: ChangeReason
+
+
+class AiSettingsState(BaseModel):
+    enabled: bool
+    daily_limit: int
+    used_today: int
+    # "none" means the platform has no AI provider set up. "fake" is for development.
+    provider: Literal["none", "gemini", "fake"]
+    model: str | None
+
+
+class DescriptionRequest(Request):
+    # Never stored or logged as typed.
+    description: Annotated[str, Field(max_length=300)]
+
+
+class DescriptionPreview(BaseModel):
+    description: str
+
+
+class CreateDiagnosisRequest(Request):
+    computer_id: UUID
+    symptom: Symptom
+    alert_id: UUID | None = None
+    # Exactly what the preview returned, or null.
+    description: Annotated[str, Field(min_length=1, max_length=300)] | None = None
+
+
+class Diagnosis(BaseModel):
+    id: UUID
+    computer_id: UUID
+    computer_name: str
+    lab_id: UUID
+    lab_name: str
+    alert_id: UUID | None
+    requested_by_name: str
+    status: Literal["queued", "running", "completed", "failed"]
+    symptom: Symptom
+    description: str | None
+    summary: str | None
+    failure_code: str | None
+    provider: str | None
+    model: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class DiagnosisStep(BaseModel):
+    seq: int
+    evidence_id: str
+    tool_name: str
+    arguments: dict[str, Any] | None
+    result: dict[str, Any] | None
+    outcome: Literal["ok", "error", "blocked"]
+    duration_ms: int
+
+
+class DiagnosisDetail(Diagnosis):
+    # The model's opinion. Null until the diagnosis is complete.
+    report: ModelReport | None
+    steps: list[DiagnosisStep]
+    # Filled in from real requests, never from what the model wrote.
+    proposals: list[ActionRequest]
+    input_tokens: int
+    output_tokens: int
+    prompt_version: str | None
+
+
+class SentRecord(BaseModel):
+    seq: int
+    created_at: datetime
+    provider: str
+    configured_model: str
+    reported_model: str | None
+    outcome: Literal["sent", "blocked"]
+    blocked_rule: str | None
+    # Null for a blocked request, and after 90 days.
+    payload: dict[str, Any] | None

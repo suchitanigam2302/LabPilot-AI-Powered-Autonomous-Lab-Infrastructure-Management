@@ -15,6 +15,8 @@ from autopilot_contracts.ai import (
     AiActionHistory,
     AiActionRequest,
     AiActions,
+    AiAlert,
+    AiAlerts,
     AiComparedMetric,
     AiComparison,
     AiComputer,
@@ -104,12 +106,12 @@ class AiClient:
         limiter: RequestLimiter = request.app.state.ai_limiter
         if not limiter.allow(token.session_id):
             raise slow_down(60)
-        await active_session(conn, token)
+        session = await active_session(conn, token)
 
         org = (
             await conn.execute(
                 text(
-                    "SELECT status, mcp_access_enabled, monitoring_enabled "
+                    "SELECT status, mcp_access_enabled, ai_diagnosis_enabled, monitoring_enabled "
                     "FROM organizations WHERE id = :id"
                 ),
                 {"id": token.org_id},
@@ -117,8 +119,10 @@ class AiClient:
         ).one_or_none()
         if org is None or org.status != "active":
             raise invalid_token()
-        if not org.mcp_access_enabled:
-            raise ApiError(403, "ai_disabled", "AI clients are off for this organization.")
+        # Two separate switches: people's own AI clients, and our AI diagnosis.
+        allowed = org.ai_diagnosis_enabled if session.computer_id else org.mcp_access_enabled
+        if not allowed:
+            raise ApiError(403, "ai_disabled", "This is off for the organization.")
         if not org.monitoring_enabled:
             raise ApiError(403, "monitoring_disabled", "Monitoring is off for this organization.")
 
@@ -142,7 +146,14 @@ class AiClient:
         actor = audit.Actor("ai", token.user_id, role, request.state.request_id, client_ip(request))
         await self._record(engine, token.org_id, token.session_id, actor, request)
         return AiAccess(
-            conn, token.org_id, token.user_id, actor, org_role, lab_roles, token.session_id
+            conn,
+            token.org_id,
+            token.user_id,
+            actor,
+            org_role,
+            lab_roles,
+            token.session_id,
+            only_computer=session.computer_id,
         )
 
     @staticmethod
@@ -192,6 +203,8 @@ def ago(moment: datetime) -> int:
 
 
 async def _labs(access: AiAccess, lab_id: UUID | None = None) -> list[AiLab]:
+    if access.only_computer:
+        raise ApiError(403, "insufficient_scope", "This session covers one computer only.")
     rows = await access.conn.execute(
         text(
             f"""
@@ -458,6 +471,41 @@ async def get_report(computer_id: UUID, access: MetricsRead) -> AiReport:
         metrics=await _metrics(access, computer_id, "24h"),
         coverage_percent=report.coverage_percent,
         limitations=report.limitations,
+    )
+
+
+@router.get("/computers/{computer_id}/alerts")
+async def list_alerts(computer_id: UUID, access: MetricsRead) -> AiAlerts:
+    """Active alerts first, then the newest that ended. Rule names are left out."""
+    await load_computer(access, computer_id)
+    rows = await access.conn.execute(
+        text(
+            """
+            SELECT id, status, severity, rule_snapshot AS rule, trigger_value, last_value,
+                opened_at, resolved_at
+            FROM alerts WHERE computer_id = :id
+            ORDER BY status = 'resolved', id DESC LIMIT 20
+            """
+        ),
+        {"id": computer_id},
+    )
+    return AiAlerts(
+        alerts=[
+            AiAlert(
+                alert_id=row.id,
+                status=row.status,
+                severity=row.severity,
+                metric=row.rule["metric"],
+                threshold=row.rule["threshold"],
+                service_key=row.rule["service_key"],
+                duration_minutes=row.rule["duration_minutes"],
+                trigger_value=row.trigger_value,
+                last_value=row.last_value,
+                opened_seconds_ago=ago(row.opened_at),
+                resolved_seconds_ago=ago(row.resolved_at) if row.resolved_at else None,
+            )
+            for row in rows
+        ]
     )
 
 

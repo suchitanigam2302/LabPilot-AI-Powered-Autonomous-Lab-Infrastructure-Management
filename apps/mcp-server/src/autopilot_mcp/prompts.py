@@ -3,10 +3,9 @@
 They take only IDs and fixed choices, so nobody can add instructions of their own.
 """
 
-from typing import Literal
 from uuid import UUID
 
-Symptom = Literal["slow", "freezing", "disk_space", "network", "printing", "clock", "other"]
+from autopilot_contracts.ai import Symptom
 
 RULES = """
 Rules:
@@ -32,6 +31,18 @@ def diagnose_computer(computer_id: UUID, symptom: Symptom) -> str:
 
 Answer with: a one-sentence summary, the likely causes with their evidence, what a technician
 should check next, and the limits of what you could see.
+{RULES}"""
+
+
+def explain_alert(computer_id: UUID, alert_id: UUID) -> str:
+    return f"""Explain alert {alert_id} of lab computer {computer_id} to a technician.
+
+1. Call `list_alerts` and find the alert. Note its metric, limit, duration and status.
+2. Call `get_diagnostic_report` and `get_metrics`.
+3. Call `compare_with_lab` to see whether the whole lab has the same problem.
+
+Say in plain words what the alert means, whether it still applies, how urgent it is, and what to
+check first. Do not propose actions.
 {RULES}"""
 
 

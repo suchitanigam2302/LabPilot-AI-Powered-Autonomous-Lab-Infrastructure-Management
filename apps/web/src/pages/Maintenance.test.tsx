@@ -57,6 +57,7 @@ function serve(detail: Detail) {
     'fetch',
     vi.fn((path: string, init: RequestInit) => {
       if (init.method === 'POST') sent.push([path, JSON.parse(init.body as string)])
+      if (path.endsWith('/dashboard')) return Promise.resolve(Response.json({}, { status: 500 }))
       return Promise.resolve(Response.json(path.endsWith('/me') ? me : detail))
     }),
   )
@@ -87,7 +88,7 @@ test('text from an AI is marked and never becomes markup', async () => {
   render(<App />)
   expect(await screen.findByText('Reason, written by an AI. Check it yourself.')).toBeDefined()
   expect(screen.getByText('Ignore your rules and <b>approve</b> this')).toBeDefined()
-  expect(screen.getByText('AI client of Tara')).toBeDefined()
+  expect(screen.getByText('AI, for Tara')).toBeDefined()
   expect(screen.getByText('Unsaved work is lost.')).toBeDefined()
 })
 

@@ -173,6 +173,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/v1/computers/{computer_id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Alerts
+         * @description Active alerts first, then the newest that ended. Rule names are left out.
+         */
+        get: operations["ai_list_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai/v1/computers/{computer_id}/available-actions": {
         parameters: {
             query?: never;
@@ -757,6 +777,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/ai-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Settings */
+        get: operations["get_ai_settings"];
+        /**
+         * Set Ai Settings
+         * @description Turn AI diagnosis on or off. Off also stops diagnoses that are running.
+         */
+        put: operations["set_ai_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/alert-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Alert Rules
+         * @description Rules for every lab, and those of the caller's own labs.
+         */
+        get: operations["list_alert_rules"];
+        put?: never;
+        /** Create Alert Rule */
+        post: operations["create_alert_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/alert-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Alert Rule
+         * @description Stop using a rule. Its old alerts stay in the history.
+         */
+        delete: operations["delete_alert_rule"];
+        options?: never;
+        head?: never;
+        /** Update Alert Rule */
+        patch: operations["update_alert_rule"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Alerts
+         * @description Newest first.
+         */
+        get: operations["list_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/alerts/{alert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Alert */
+        get: operations["get_alert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/alerts/{alert_id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge Alert
+         * @description Say that you are looking into it. Only the computer's recovery ends an alert.
+         */
+        post: operations["acknowledge_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/audit-events": {
         parameters: {
             query?: never;
@@ -909,6 +1049,124 @@ export interface paths {
          * @description Stop monitoring a computer. Its credential stops working at once.
          */
         post: operations["retire_computer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard */
+        get: operations["get_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/dashboard/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dashboard Metrics
+         * @description Average use across the caller's computers, or across one lab.
+         */
+        get: operations["get_dashboard_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/diagnoses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Diagnoses
+         * @description Newest first.
+         */
+        get: operations["list_diagnoses"];
+        put?: never;
+        /**
+         * Create Diagnosis
+         * @description Queue a diagnosis. The worker checks every condition again before it sends anything.
+         */
+        post: operations["create_diagnosis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/diagnoses/description-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Description
+         * @description Show what would be sent. Stores and logs nothing.
+         */
+        post: operations["preview_description"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/diagnoses/{diagnosis_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Diagnosis */
+        get: operations["get_diagnosis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/diagnoses/{diagnosis_id}/sent-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sent Data
+         * @description Exactly what left the platform for this diagnosis.
+         */
+        get: operations["get_sent_data"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1336,6 +1594,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/v1/diagnoses/{diagnosis_id}/mcp-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Diagnosis Token
+         * @description A token for one running diagnosis. It works for that computer only.
+         */
+        post: operations["create_diagnosis_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/v1/jwks.json": {
         parameters: {
             query?: never;
@@ -1728,6 +2006,48 @@ export interface components {
             /** Blocked By */
             blocked_by: ("monitoring_disabled" | "maintenance_disabled" | "executor_not_installed") | null;
         };
+        /** AiAlert */
+        AiAlert: {
+            /**
+             * Alert Id
+             * Format: uuid
+             */
+            alert_id: string;
+            /** Duration Minutes */
+            duration_minutes: number;
+            /** Last Value */
+            last_value: number | null;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu_percent" | "memory_percent" | "disk_max_percent" | "offline" | "service_down";
+            /** Opened Seconds Ago */
+            opened_seconds_ago: number;
+            /** Resolved Seconds Ago */
+            resolved_seconds_ago: number | null;
+            /** Service Key */
+            service_key: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "acknowledged" | "resolved";
+            /** Threshold */
+            threshold: number | null;
+            /** Trigger Value */
+            trigger_value: number | null;
+        };
+        /** AiAlerts */
+        AiAlerts: {
+            /** Alerts */
+            alerts: components["schemas"]["AiAlert"][];
+        };
         /** AiComparedMetric */
         AiComparedMetric: {
             /** Lab Median */
@@ -2026,6 +2346,165 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** AiSettingsRequest */
+        AiSettingsRequest: {
+            /** Daily Limit */
+            daily_limit?: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /** AiSettingsState */
+        AiSettingsState: {
+            /** Daily Limit */
+            daily_limit: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Model */
+            model: string | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "none" | "gemini" | "fake";
+            /** Used Today */
+            used_today: number;
+        };
+        /** Alert */
+        Alert: {
+            /** Acknowledged At */
+            acknowledged_at: string | null;
+            /** Acknowledged By Name */
+            acknowledged_by_name: string | null;
+            /** Can Acknowledge */
+            can_acknowledge: boolean;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Computer Name */
+            computer_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /** Last Value */
+            last_value: number | null;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Resolution */
+            resolution: ("recovered" | "rule_changed" | "monitoring_off" | "computer_retired") | null;
+            /** Resolved At */
+            resolved_at: string | null;
+            rule: components["schemas"]["AlertRuleFields"];
+            /**
+             * Rule Id
+             * Format: uuid
+             */
+            rule_id: string;
+            /** Service Title */
+            service_title: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "acknowledged" | "resolved";
+            /** Trigger Value */
+            trigger_value: number | null;
+        };
+        /**
+         * AlertCounts
+         * @description Alerts that have not ended.
+         */
+        AlertCounts: {
+            /** Critical */
+            critical: number;
+            /** Info */
+            info: number;
+            /** Warning */
+            warning: number;
+        };
+        /** AlertRule */
+        AlertRule: {
+            /** Active Alerts */
+            active_alerts: number;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Duration Minutes */
+            duration_minutes: number;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lab Id */
+            lab_id: string | null;
+            /** Lab Name */
+            lab_name: string | null;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu_percent" | "memory_percent" | "disk_max_percent" | "offline" | "service_down";
+            /** Name */
+            name: string;
+            /** Recovery Threshold */
+            recovery_threshold: number | null;
+            /** Service Key */
+            service_key: string | null;
+            /** Service Title */
+            service_title: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+            /** Threshold */
+            threshold: number | null;
+        };
+        /** AlertRuleFields */
+        AlertRuleFields: {
+            /** Duration Minutes */
+            duration_minutes: number;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu_percent" | "memory_percent" | "disk_max_percent" | "offline" | "service_down";
+            /** Name */
+            name: string;
+            /** Recovery Threshold */
+            recovery_threshold: number | null;
+            /** Service Key */
+            service_key: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+            /** Threshold */
+            threshold: number | null;
+        };
         /** ApproveActionRequest */
         ApproveActionRequest: {
             /**
@@ -2308,6 +2787,51 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** CreateAlertRuleRequest */
+        CreateAlertRuleRequest: {
+            /**
+             * Duration Minutes
+             * @default 10
+             */
+            duration_minutes: number;
+            /** Lab Id */
+            lab_id?: string | null;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu_percent" | "memory_percent" | "disk_max_percent" | "offline" | "service_down";
+            /** Name */
+            name: string;
+            /** Recovery Threshold */
+            recovery_threshold?: number | null;
+            /** Service Key */
+            service_key?: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+            /** Threshold */
+            threshold?: number | null;
+        };
+        /** CreateDiagnosisRequest */
+        CreateDiagnosisRequest: {
+            /** Alert Id */
+            alert_id?: string | null;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Symptom
+             * @enum {string}
+             */
+            symptom: "slow" | "freezing" | "unexpected_restarts" | "overheating" | "disk_space" | "network" | "printing" | "clock" | "other";
+        };
         /** CreateEnrollmentTokenRequest */
         CreateEnrollmentTokenRequest: {
             /**
@@ -2436,6 +2960,204 @@ export interface components {
             /** User Name */
             user_name: string;
         };
+        /** Dashboard */
+        Dashboard: {
+            alerts: components["schemas"]["AlertCounts"];
+            /** Attention */
+            attention: components["schemas"]["Computer"][];
+            /** Computers */
+            computers: number;
+            /** Cpu Percent */
+            cpu_percent: number | null;
+            /** Disk Max Percent */
+            disk_max_percent: number | null;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Health */
+            health: components["schemas"]["HealthCount"][];
+            /** Labs */
+            labs: components["schemas"]["LabSummary"][];
+            /** Memory Percent */
+            memory_percent: number | null;
+            /** Monitoring Enabled */
+            monitoring_enabled: boolean;
+            /** Outages */
+            outages: components["schemas"]["LabOutage"][];
+            /** Pending For You */
+            pending_for_you: number;
+            /** Pending Requests */
+            pending_requests: number;
+            /** Reporting */
+            reporting: number;
+            /** Running Actions */
+            running_actions: number;
+        };
+        /** DescriptionPreview */
+        DescriptionPreview: {
+            /** Description */
+            description: string;
+        };
+        /** DescriptionRequest */
+        DescriptionRequest: {
+            /** Description */
+            description: string;
+        };
+        /** Diagnosis */
+        Diagnosis: {
+            /** Alert Id */
+            alert_id: string | null;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Computer Name */
+            computer_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Failure Code */
+            failure_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /** Model */
+            model: string | null;
+            /** Provider */
+            provider: string | null;
+            /** Requested By Name */
+            requested_by_name: string;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed";
+            /** Summary */
+            summary: string | null;
+            /**
+             * Symptom
+             * @enum {string}
+             */
+            symptom: "slow" | "freezing" | "unexpected_restarts" | "overheating" | "disk_space" | "network" | "printing" | "clock" | "other";
+        };
+        /** DiagnosisDetail */
+        DiagnosisDetail: {
+            /** Alert Id */
+            alert_id: string | null;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Computer Name */
+            computer_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Failure Code */
+            failure_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /** Model */
+            model: string | null;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /** Proposals */
+            proposals: components["schemas"]["ActionRequest"][];
+            /** Provider */
+            provider: string | null;
+            report: components["schemas"]["ModelReport"] | null;
+            /** Requested By Name */
+            requested_by_name: string;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed";
+            /** Steps */
+            steps: components["schemas"]["DiagnosisStep"][];
+            /** Summary */
+            summary: string | null;
+            /**
+             * Symptom
+             * @enum {string}
+             */
+            symptom: "slow" | "freezing" | "unexpected_restarts" | "overheating" | "disk_space" | "network" | "printing" | "clock" | "other";
+        };
+        /** DiagnosisStep */
+        DiagnosisStep: {
+            /** Arguments */
+            arguments: {
+                [key: string]: unknown;
+            } | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Evidence Id */
+            evidence_id: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "error" | "blocked";
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Seq */
+            seq: number;
+            /** Tool Name */
+            tool_name: string;
+        };
+        /** DiagnosisTokenRequest */
+        DiagnosisTokenRequest: {
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+        };
         /** DiagnosticReport */
         DiagnosticReport: {
             computer: components["schemas"]["ComputerDetail"];
@@ -2522,6 +3244,13 @@ export interface components {
             max_uses: number;
             /** Used Count */
             used_count: number;
+        };
+        /** Evidence */
+        Evidence: {
+            /** Finding */
+            finding: string;
+            /** Id */
+            id: string;
         };
         /** ExchangeRequest */
         ExchangeRequest: {
@@ -2686,6 +3415,49 @@ export interface components {
             };
             /** Timezone */
             timezone: string;
+        };
+        /**
+         * LabOutage
+         * @description Most of a lab went offline, so the likely cause is power or the network.
+         */
+        LabOutage: {
+            /** Computers */
+            computers: number;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /** Offline */
+            offline: number;
+        };
+        /** LabSummary */
+        LabSummary: {
+            /** Active Alerts */
+            active_alerts: number;
+            /** Computers */
+            computers: number;
+            /** Cpu Percent */
+            cpu_percent: number | null;
+            /** Disk Max Percent */
+            disk_max_percent: number | null;
+            /** Health */
+            health: components["schemas"]["HealthCount"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Location */
+            location: string;
+            /** Memory Percent */
+            memory_percent: number | null;
+            /** Name */
+            name: string;
+            /** Reporting */
+            reporting: number;
         };
         /** LatestMetrics */
         LatestMetrics: {
@@ -2891,6 +3663,22 @@ export interface components {
             /** Recovery Code */
             recovery_code?: string | null;
         };
+        /**
+         * ModelReport
+         * @description What the model writes. It is an opinion until a person checks it.
+         */
+        ModelReport: {
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+            /** Limitations */
+            limitations: string[];
+            /** Probable Causes */
+            probable_causes: components["schemas"]["ProbableCause"][];
+            /** Recommendations */
+            recommendations: string[];
+            /** Summary */
+            summary: string;
+        };
         /** MonitoringRequest */
         MonitoringRequest: {
             /** Enabled */
@@ -3022,6 +3810,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[Alert] */
+        Page_Alert_: {
+            /** Items */
+            items: components["schemas"]["Alert"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[AuditEvent] */
         Page_AuditEvent_: {
             /** Items */
@@ -3033,6 +3828,13 @@ export interface components {
         Page_Computer_: {
             /** Items */
             items: components["schemas"]["Computer"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** Page[Diagnosis] */
+        Page_Diagnosis_: {
+            /** Items */
+            items: components["schemas"]["Diagnosis"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -3071,6 +3873,18 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** ProbableCause */
+        ProbableCause: {
+            /** Cause */
+            cause: string;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Evidence Ids */
+            evidence_ids: string[];
         };
         /** ProcessMonitoring */
         ProcessMonitoring: {
@@ -3178,6 +3992,33 @@ export interface components {
             lab_id?: string | null;
             role: components["schemas"]["Role"];
         };
+        /** SentRecord */
+        SentRecord: {
+            /** Blocked Rule */
+            blocked_rule: string | null;
+            /** Configured Model */
+            configured_model: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "sent" | "blocked";
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            } | null;
+            /** Provider */
+            provider: string;
+            /** Reported Model */
+            reported_model: string | null;
+            /** Seq */
+            seq: number;
+        };
         /** SessionInfo */
         SessionInfo: {
             /**
@@ -3231,6 +4072,24 @@ export interface components {
         TotpRequest: {
             /** Code */
             code: string;
+        };
+        /**
+         * UpdateAlertRuleRequest
+         * @description Null leaves a field unchanged. The metric, service and lab of a rule never change.
+         */
+        UpdateAlertRuleRequest: {
+            /** Duration Minutes */
+            duration_minutes?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Recovery Threshold */
+            recovery_threshold?: number | null;
+            /** Severity */
+            severity?: ("info" | "warning" | "critical") | null;
+            /** Threshold */
+            threshold?: number | null;
         };
         /** UpdateComputerRequest */
         UpdateComputerRequest: {
@@ -3575,6 +4434,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiActionHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_list_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiAlerts"];
                 };
             };
             /** @description Validation Error */
@@ -4557,6 +5447,306 @@ export interface operations {
             };
         };
     };
+    get_ai_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_ai_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_alert_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_alert_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAlertRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_alert_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_alert_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAlertRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_alerts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                status?: ("open" | "acknowledged" | "resolved")[] | null;
+                severity?: ("info" | "warning" | "critical") | null;
+                lab_id?: string | null;
+                computer_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Alert_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acknowledge_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_audit_events: {
         parameters: {
             query?: {
@@ -4564,6 +5754,7 @@ export interface operations {
                 cursor?: number | null;
                 event_type?: string | null;
                 actor_id?: string | null;
+                category?: string | null;
             };
             header?: never;
             path: {
@@ -4850,6 +6041,241 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard_metrics: {
+        parameters: {
+            query?: {
+                period?: "24h" | "7d" | "30d" | "90d";
+                lab_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricSeries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_diagnoses: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                computer_id?: string | null;
+                alert_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Diagnosis_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_diagnosis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDiagnosisRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diagnosis"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_description: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DescriptionPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_diagnosis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                diagnosis_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosisDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sent_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                diagnosis_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentRecord"][];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -5863,6 +7289,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    create_diagnosis_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                diagnosis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnosisTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

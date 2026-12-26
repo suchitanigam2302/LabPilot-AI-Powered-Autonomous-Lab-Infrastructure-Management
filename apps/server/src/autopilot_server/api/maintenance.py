@@ -178,6 +178,7 @@ REQUESTS = """
     JOIN labs l ON l.id = c.lab_id
     JOIN users u ON u.id = r.requested_by
     WHERE (:all_labs OR c.lab_id = ANY(:lab_ids))
+        AND (CAST(:only_computer AS uuid) IS NULL OR c.id = :only_computer)
 """
 
 
@@ -185,7 +186,7 @@ def _raise(error: actions.ActionError) -> ApiError:
     return ApiError(error.status, error.code, error.detail)
 
 
-def _blocked(row: RowMapping, access: Access) -> Literal["role", "own_request"] | None:
+def blocked_by(row: RowMapping, access: Access) -> Literal["role", "own_request"] | None:
     """Why this person may not approve, before looking at the request's state."""
     if not may_approve(access.role_in(row["lab_id"]), row["risk"]):
         return "role"
@@ -199,9 +200,9 @@ def _blocked(row: RowMapping, access: Access) -> Literal["role", "own_request"] 
     return None
 
 
-def _view(row: RowMapping, access: Access) -> dict[str, Any]:
+def request_view(row: RowMapping, access: Access) -> dict[str, Any]:
     pending = row["status"] == "pending_approval"
-    blocked = _blocked(row, access)
+    blocked = blocked_by(row, access)
     role = access.role_in(row["lab_id"])
     action = CATALOG.get(row["action_key"])
     return {
@@ -273,7 +274,7 @@ async def _detail(access: Access, request_id: UUID) -> ActionRequestDetail:
         {"id": request_id},
     )
     return ActionRequestDetail(
-        **_view(row, access),
+        **request_view(row, access),
         decision=ActionDecision(**decision) if decision else None,
         events=[ActionEvent(**e) for e in events.mappings()],
     )
@@ -388,7 +389,8 @@ async def list_action_requests(
     ).all()
     page, next_cursor = cut(rows, limit, "id")
     return Page(
-        items=[ActionRequest(**_view(r._mapping, access)) for r in page], next_cursor=next_cursor
+        items=[ActionRequest(**request_view(r._mapping, access)) for r in page],
+        next_cursor=next_cursor,
     )
 
 
@@ -450,7 +452,7 @@ async def approve_action_request(
 ) -> ActionRequestDetail:
     """Approve exactly what was shown. Only a person in the web app can do this."""
     seen = await _load(access, request_id)
-    blocked = _blocked(seen, access)
+    blocked = blocked_by(seen, access)
     if blocked == "role":
         raise permission_denied()
     if blocked == "own_request":
@@ -488,7 +490,7 @@ async def reject_action_request(
     request_id: UUID, body: RejectActionRequest, access: Requester
 ) -> ActionRequestDetail:
     row = await _load(access, request_id, lock=True)
-    if _blocked(row, access) == "role":
+    if blocked_by(row, access) == "role":
         raise permission_denied()
     _still_pending(row)
     await _decide(access, row, "rejected", body.comment)

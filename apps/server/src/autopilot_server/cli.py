@@ -87,6 +87,7 @@ def print_openapi() -> None:
         app_secret_key=SecretStr("x" * 32),
         token_signing_secret=SecretStr("x" * 32),
         mcp_service_secret=SecretStr("x" * 32),
+        worker_service_secret=SecretStr("x" * 32),
     )
     print(json.dumps(create_app(settings).openapi(), indent=2, sort_keys=True))
 

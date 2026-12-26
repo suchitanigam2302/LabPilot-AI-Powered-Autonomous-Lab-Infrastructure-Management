@@ -1,12 +1,12 @@
 # AI Lab Autopilot: MCP Specification
 
 Targets MCP revision **2026-07-28** and the Python SDK `mcp>=2.4.1,<3`. Both were [verified on 2026-12-26](ARCHITECTURE.md#version-baseline).
-Status: sections 1–6 and 8 are implemented. Section 7 is the plan for the built-in Gemini diagnosis.
+Status: implemented. The built-in diagnosis (section 7) has only been run with a test model, not with Gemini.
 Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## 1. Role in the system
 
-The MCP server gives AI clients a small, controlled view of the platform. Today a client belongs to a member of staff, who creates its token in the web app. Later the diagnosis worker becomes a second client.
+The MCP server gives AI clients a small, controlled view of the platform. There are two kinds of client: those that staff connect with a token from the web app, and the diagnosis worker behind the built-in AI assistant.
 
 | It does | It does not |
 |---|---|
@@ -65,7 +65,7 @@ sequenceDiagram
 | Scope | Grants |
 |---|---|
 | `computers:read` | Labs, computers, their condition and enabled system processes |
-| `metrics:read` | Statistics, lab comparison and diagnostic reports |
+| `metrics:read` | Statistics, lab comparison, alerts and diagnostic reports |
 | `actions:read` | Available actions, request status and history |
 | `actions:propose` | Create a pending request |
 
@@ -92,6 +92,7 @@ There is no approval or execution scope.
 | `get_metrics` | `computer_id`, `window` (`1h`, `6h`, `24h`, `7d`) | Average, 95th percentile and highest value per metric | `metrics:read` |
 | `compare_with_lab` | `computer_id` | This computer against the lab median; empty if fewer than 5 computers can be compared | `metrics:read` |
 | `get_diagnostic_report` | `computer_id` | Findings from fixed rules, next steps and limits of the data | `metrics:read` |
+| `list_alerts` | `computer_id` | Active and recent alerts, without rule names | `metrics:read` |
 | `list_available_actions` | `computer_id` | Actions that may be proposed, or why there are none | `actions:read` |
 | `list_action_history` | `computer_id` | The 20 newest requests and their results | `actions:read` |
 | `get_action_request` | `request_id` | Status and result | `actions:read` |
@@ -175,6 +176,7 @@ Resources pass through the same API checks as tools. Reading one outside the cli
 | Prompt | Arguments | Purpose |
 |---|---|---|
 | `diagnose_computer` | `computer_id`, `symptom` (fixed list) | Find the cause of a reported symptom |
+| `explain_alert` | `computer_id`, `alert_id` | Explain one alert and what to do first |
 | `check_lab` | `lab_id` | Find the most urgent problems in one lab |
 | `review_maintenance_options` | `computer_id` | Decide whether an allowed action would help |
 
@@ -182,19 +184,17 @@ They tell the model to check the age of the data first, to compare with the lab,
 
 These instructions improve quality. They are **not** a security control; see [ARCHITECTURE.md](ARCHITECTURE.md#74-prompt-injection).
 
-## 7. Planned: the diagnosis worker as a client
+## 7. The diagnosis worker as a client
 
-1. Give it a token bound to one computer and one diagnosis, in addition to the rules above.
-2. Keep only tools on the worker's **own** allowlist. A misconfigured server cannot widen what the model sees.
-3. Convert MCP input schemas to Gemini function declarations, and test each conversion.
-4. Validate arguments before each call, and enforce round, time and size limits.
-5. Pass every outgoing request through the egress gate, which replaces IDs with aliases and blocks anything outside the allowed schema.
-6. Send `store=false` and resend the full history on every round, returning model steps and their signatures **unchanged**.
-7. Collect evidence with tools, then request the report in a separate call without tools.
-8. Do not use Gemini's built-in remote MCP support. It would expose our server to Google and bypass the egress gate.
-9. Record each call in `diagnosis_steps`, including blocked ones.
-
-`list_alerts` and an `explain_alert` prompt arrive with the alerts phase.
+1. It gets one token, bound to one computer and one diagnosis, in addition to the rules above. The AI switch applies to it, not the switch for AI clients.
+2. It uses only tools on its **own** allowlist. A misconfigured server cannot widen what the model sees. `list_labs`, `list_computers` and `get_action_request` are not on it.
+3. The declarations for the model are written in the worker, without `computer_id`. The worker adds the ID itself, so the model can neither see nor choose one.
+4. Arguments are validated before each call, and round, time and size limits apply.
+5. Every outgoing request passes the egress gate, which removes IDs and blocks every text that is not one of ours.
+6. `store=false` is sent, and the full history is sent again on every round. Model steps and their signatures go back **unchanged**.
+7. Evidence is collected with tools first. The report follows in a separate request without tools.
+8. Gemini's built-in remote MCP support is not used. It would expose our server to Google and bypass the egress gate.
+9. Each call is recorded in `diagnosis_steps`, including refused ones. A tool name that the model invented is recorded as `unknown_tool`.
 
 ## 8. AI clients of staff
 

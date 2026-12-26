@@ -1,38 +1,42 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, listAll, type Schemas } from '../api/client'
+import { api, listAll, type Page, type Schemas } from '../api/client'
 import { HealthBadge } from '../components/Health'
-import { PercentChart } from '../components/PercentChart'
-import { ActionButton, Button, Field, Form, Loaded, Notice, Section, Select, Table } from '../components/ui'
+import { Tile, UsageHistory } from '../components/Usage'
+import {
+  ActionButton,
+  ActionLink,
+  Button,
+  Card,
+  Empty,
+  Facts,
+  Field,
+  Form,
+  Loaded,
+  Notice,
+  PageTitle,
+  Section,
+  Select,
+  Table,
+} from '../components/ui'
 import { formatAgo, formatBytes, formatPercent, formatTime } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
 import { usePolling } from '../lib/usePolling'
+import { AlertTable } from './Alerts'
+import { Diagnoses } from './Assistant'
 import { ComputerMaintenance } from './Maintenance'
 import { useOrganization } from './Organization'
 
 type Detail = Schemas['ComputerDetail']
 type Finding = Schemas['Finding']
-type Series = Schemas['MetricSeries']
 
-const periods = [
-  ['24h', 'Last 24 hours'],
-  ['7d', 'Last 7 days'],
-  ['30d', 'Last 30 days'],
-  ['90d', 'Last 90 days'],
-] as const
-const measures = [
-  ['cpu', 'Processor'],
-  ['memory', 'Memory'],
-  ['disk', 'Fullest drive'],
-] as const
 const states = {
   running: 'Running',
   stopped: 'Not running',
   disabled: 'Turned off on this computer',
   not_installed: 'Not installed',
 }
-const driveName = (name: string) =>
-  name === 'system' ? 'System drive' : `Data drive ${name.replace('data_', '')}`
+const driveName = (name: string) => (name === 'system' ? 'System drive' : `Data drive ${name.replace('data_', '')}`)
 
 function useComputerPath() {
   const { path } = useOrganization()
@@ -63,56 +67,30 @@ function Findings({ findings }: { findings: Finding[] }) {
   )
 }
 
-function Charts() {
-  const path = useComputerPath()
-  const [period, setPeriod] = useState<string>('24h')
-  const load = useCallback(() => api<Series>('GET', `${path}/metrics?period=${period}`), [path, period])
-  const series = useLoad(load)
-  usePolling(series.reload, 60)
+function ComputerAlerts({ computerId }: { computerId: string }) {
+  const { path, overview } = useOrganization()
+  const load = useCallback(
+    () => api<Page<Schemas['Alert']>>('GET', `${path}/alerts?limit=10&computer_id=${computerId}`),
+    [path, computerId],
+  )
+  const alerts = useLoad(load)
+  usePolling(alerts.reload)
   return (
-    <Section title="History">
-      <div className="max-w-xs">
-        <Select label="Period" value={period} onChange={(event) => setPeriod(event.target.value)}>
-          {periods.map(([value, name]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
-          ))}
-        </Select>
-      </div>
-      <Loaded {...series}>
-        {(data) => {
-          const points = data.points.map((p) => ({ ...p, time: Date.parse(p.at) }))
-          return (
-            <>
-              {measures.map(([key, title]) => (
-                <PercentChart
-                  key={key}
-                  title={title}
-                  start={Date.parse(data.start)}
-                  end={Date.parse(data.end)}
-                  step={data.step_seconds * 1000}
-                  points={points.map((p) => ({ at: p.time, value: p[key] }))}
-                />
-              ))}
-              <details className="mt-4 text-sm">
-                <summary className="cursor-pointer font-medium">Show as a table</summary>
-                <div className="mt-3 max-h-96 overflow-y-auto">
-                  <Table head={['Time', ...measures.map(([, title]) => title)]}>
-                    {data.points.toReversed().map((p) => (
-                      <tr key={p.at}>
-                        <td>{formatTime(p.at)}</td>
-                        {measures.map(([key]) => (
-                          <td key={key}>{formatPercent(p[key])}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </Table>
-                </div>
-              </details>
-            </>
+    <Section title="Alerts">
+      <Loaded {...alerts}>
+        {({ items }) =>
+          items.length ? (
+            <AlertTable
+              alerts={items}
+              reload={() => {
+                alerts.reload()
+                overview.reload()
+              }}
+            />
+          ) : (
+            <Empty>No alerts yet.</Empty>
           )
-        }}
+        }
       </Loaded>
     </Section>
   )
@@ -173,52 +151,58 @@ function Manage({ computer, reload }: { computer: Detail; reload: () => void }) 
 }
 
 export function Computer() {
+  const { path: organization } = useOrganization()
   const path = useComputerPath()
   const load = useCallback(() => api<Detail>('GET', path), [path])
   const detail = useLoad(load)
   usePolling(detail.reload)
   return (
     <>
-      <Link to=".." relative="path" className="text-sm underline">
-        All computers
-      </Link>
+      <ActionLink to={`${organization}/computers`}>All computers</ActionLink>
       <Loaded {...detail}>
         {(computer) => {
           const open = computer.findings.filter((f) => !f.resolved_at)
           const ended = computer.findings.filter((f) => f.resolved_at)
           return (
             <>
-              <div className="mt-3 flex flex-wrap items-center gap-4">
-                <h2 className="text-xl font-semibold">{computer.name}</h2>
-                <HealthBadge health={computer.health} />
-                <Link to="report" className="ml-auto text-sm font-medium text-sky-900 underline">
+              <PageTitle title={computer.name} about={<HealthBadge health={computer.health} />}>
+                <ActionLink look="secondary" to="report">
                   Diagnostic report
-                </Link>
-              </div>
-              <dl className="mt-4 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3 [&_dt]:text-slate-600">
-                {[
-                  ['Lab', computer.lab_name],
-                  ['Computer name', computer.hostname],
-                  ['System', computer.os_version],
-                  ['Processor cores', computer.cpu_cores ?? 'Not reported yet'],
-                  ['Memory', computer.memory_bytes ? formatBytes(computer.memory_bytes) : 'Not reported yet'],
-                  ['Last seen', formatAgo(computer.last_seen_at)],
-                  ['Last started', computer.boot_time ? formatTime(computer.boot_time) : 'Not reported yet'],
-                  ['Agent version', computer.agent_version],
-                  ['Maintenance program', computer.executor_version ?? 'Not installed'],
-                ].map(([name, value]) => (
-                  <div key={name}>
-                    <dt>{name}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
+                </ActionLink>
+                {computer.can_request_actions && (
+                  <ActionLink look="primary" to={`${organization}/assistant?computer=${computer.id}`}>
+                    Diagnose with AI
+                  </ActionLink>
+                )}
+              </PageTitle>
+              <Card>
+                <div className="mb-6 grid grid-cols-1 gap-6 border-b border-slate-200 pb-6 sm:grid-cols-3">
+                  <Tile label="Processor" value={formatPercent(computer.latest?.cpu_percent)} />
+                  <Tile label="Memory" value={formatPercent(computer.latest?.memory_percent)} />
+                  <Tile label="Fullest drive" value={formatPercent(computer.latest?.disk_max_percent)} />
+                </div>
+                <Facts
+                  items={[
+                    ['Reading from', computer.latest ? formatTime(computer.latest.ts) : 'No reading yet'],
+                    ['Lab', computer.lab_name],
+                    ['Computer name', computer.hostname],
+                    ['System', computer.os_version],
+                    ['Processor cores', computer.cpu_cores ?? 'Not reported yet'],
+                    ['Memory', computer.memory_bytes ? formatBytes(computer.memory_bytes) : 'Not reported yet'],
+                    ['Last seen', formatAgo(computer.last_seen_at)],
+                    ['Last started', computer.boot_time ? formatTime(computer.boot_time) : 'Not reported yet'],
+                    ['Agent version', computer.agent_version],
+                    ['Maintenance program', computer.executor_version ?? 'Not installed'],
+                  ]}
+                />
+              </Card>
               {open.length > 0 && (
                 <Section title="Needs attention">
                   <Findings findings={open} />
                 </Section>
               )}
-              <Charts />
+              <ComputerAlerts computerId={computer.id} />
+              <UsageHistory path={`${path}/metrics`} />
               {computer.drives.length > 0 && (
                 <Section title="Drives">
                   <Table head={['Drive', 'Used', 'Free', 'Size']}>
@@ -261,6 +245,9 @@ export function Computer() {
                   </Table>
                 </Section>
               )}
+              <Section title="AI diagnoses">
+                <Diagnoses computerId={computer.id} />
+              </Section>
               <ComputerMaintenance computer={computer} />
               {computer.can_manage && <Manage computer={computer} reload={detail.reload} />}
             </>
@@ -273,23 +260,18 @@ export function Computer() {
 
 export function Report() {
   const path = useComputerPath()
-  const load = useCallback(
-    () => api<Schemas['DiagnosticReport']>('GET', `${path}/diagnostic-report`),
-    [path],
-  )
+  const load = useCallback(() => api<Schemas['DiagnosticReport']>('GET', `${path}/diagnostic-report`), [path])
   const report = useLoad(load)
   return (
     <Loaded {...report}>
       {(data) => (
         <article>
-          <div className="flex flex-wrap items-center gap-4">
-            <h2 className="text-xl font-semibold">Diagnostic report: {data.computer.name}</h2>
+          <PageTitle
+            title={`Diagnostic report: ${data.computer.name}`}
+            about={`${data.computer.lab_name}, ${data.computer.os_version}. Created ${formatTime(data.generated_at)} from the last ${data.period_hours} hours, using fixed rules without AI.`}
+          >
             <HealthBadge health={data.computer.health} />
-          </div>
-          <p className="mt-2 text-sm text-slate-600">
-            {data.computer.lab_name}, {data.computer.os_version}. Created {formatTime(data.generated_at)} from the last{' '}
-            {data.period_hours} hours, using fixed rules without AI.
-          </p>
+          </PageTitle>
           <div className="mt-4">
             <Notice kind="info">{data.summary}</Notice>
           </div>

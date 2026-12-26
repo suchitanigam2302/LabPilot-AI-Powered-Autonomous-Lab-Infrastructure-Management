@@ -1,6 +1,19 @@
 import { useCallback, useState } from 'react'
+import { Link } from 'react-router'
 import { api, listAll, type Schemas } from '../api/client'
-import { ActionButton, Button, Field, Form, Loaded, Section, Select, Table } from '../components/ui'
+import {
+  ActionButton,
+  Button,
+  Card,
+  Empty,
+  Field,
+  Form,
+  Loaded,
+  PageTitle,
+  Section,
+  Select,
+  Table,
+} from '../components/ui'
 import { useLoad } from '../lib/useLoad'
 import { useOrganization } from './Organization'
 
@@ -29,7 +42,7 @@ function readHours(values: Record<string, string>): Lab['operating_hours'] {
   return hours
 }
 
-function describeHours(lab: Lab): string {
+export function describeHours(lab: Lab): string {
   const open = days.flatMap(([day, name]) => {
     const period = lab.operating_hours[day]
     return period ? [`${name.slice(0, 3)} ${period.opens}–${period.closes}`] : []
@@ -90,66 +103,75 @@ export function Labs() {
   const [editing, setEditing] = useState<string>()
   return (
     <>
-      <Loaded {...labs}>
-        {(items) =>
-          items.length === 0 ? (
-            <p>{isAdmin ? 'No labs yet. Add the first one below.' : 'No labs yet.'}</p>
-          ) : (
-            <Table head={['Lab', 'Location', 'Opening hours', '']}>
-              {items.map((lab) =>
-                editing === lab.id ? (
-                  <tr key={lab.id}>
-                    <td colSpan={4}>
-                      <Form
-                        className="max-w-sm space-y-4"
-                        submit="Save"
-                        onSubmit={async (values) => {
-                          await api('PATCH', `${path}/labs/${lab.id}`, readLab(values))
-                          setEditing(undefined)
-                          labs.reload()
-                        }}
-                      >
-                        <LabFields lab={lab} />
-                      </Form>
-                      <Button look="secondary" className="mt-3" onClick={() => setEditing(undefined)}>
-                        Cancel
-                      </Button>
-                    </td>
-                  </tr>
-                ) : (
-                  <tr key={lab.id}>
-                    <td className="font-medium">{lab.name}</td>
-                    <td>{lab.location || 'Not set'}</td>
-                    <td>
-                      {describeHours(lab)}
-                      <span className="block text-slate-600">{lab.timezone}</span>
-                    </td>
-                    <td className="space-x-2">
-                      {lab.can_update && (
-                        <Button look="secondary" aria-label={`Edit ${lab.name}`} onClick={() => setEditing(lab.id)}>
-                          Edit
-                        </Button>
-                      )}
-                      {isAdmin && (
-                        <ActionButton
-                          look="danger"
-                          confirm={`Archive ${lab.name}? People with roles only for this lab lose access to it.`}
-                          action={async () => {
-                            await api('DELETE', `${path}/labs/${lab.id}`)
+      <PageTitle title="Labs" />
+      <Card>
+        <Loaded {...labs}>
+          {(items) =>
+            items.length === 0 ? (
+              <Empty>{isAdmin ? 'No labs yet. Add the first one below.' : 'No labs yet.'}</Empty>
+            ) : (
+              <Table head={['Lab', 'Location', 'Opening hours', '']}>
+                {items.map((lab) =>
+                  editing === lab.id ? (
+                    <tr key={lab.id}>
+                      <td colSpan={4}>
+                        <Form
+                          className="max-w-sm space-y-4"
+                          submit="Save"
+                          onSubmit={async (values) => {
+                            await api('PATCH', `${path}/labs/${lab.id}`, readLab(values))
+                            setEditing(undefined)
                             labs.reload()
                           }}
                         >
-                          Archive
-                        </ActionButton>
-                      )}
-                    </td>
-                  </tr>
-                ),
-              )}
-            </Table>
-          )
-        }
-      </Loaded>
+                          <LabFields lab={lab} />
+                        </Form>
+                        <Button look="secondary" className="mt-3" onClick={() => setEditing(undefined)}>
+                          Cancel
+                        </Button>
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr key={lab.id}>
+                      <td>
+                        <Link className="font-medium text-sky-900 underline" to={lab.id}>
+                          {lab.name}
+                        </Link>
+                      </td>
+                      <td>{lab.location || 'Not set'}</td>
+                      <td>
+                        {describeHours(lab)}
+                        <span className="block text-slate-600">{lab.timezone}</span>
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap gap-2">
+                          {lab.can_update && (
+                            <Button look="secondary" aria-label={`Edit ${lab.name}`} onClick={() => setEditing(lab.id)}>
+                              Edit
+                            </Button>
+                          )}
+                          {isAdmin && (
+                            <ActionButton
+                              look="danger"
+                              confirm={`Archive ${lab.name}? People with roles only for this lab lose access to it.`}
+                              action={async () => {
+                                await api('DELETE', `${path}/labs/${lab.id}`)
+                                labs.reload()
+                              }}
+                            >
+                              Archive
+                            </ActionButton>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ),
+                )}
+              </Table>
+            )
+          }
+        </Loaded>
+      </Card>
       {isAdmin && (
         <Section title="Add a lab">
           <Form

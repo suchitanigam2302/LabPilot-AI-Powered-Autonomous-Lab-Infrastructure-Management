@@ -1,10 +1,26 @@
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, type Page, type Schemas } from '../api/client'
-import { ActionButton, Field, Form, Loaded, Notice, Section, Select, Table } from '../components/ui'
+import {
+  ActionButton,
+  ActionLink,
+  Button,
+  Card,
+  Empty,
+  Facts,
+  Field,
+  Form,
+  Loaded,
+  Notice,
+  PageTitle,
+  Section,
+  Select,
+  Table,
+} from '../components/ui'
 import { formatAgo, formatBytes, formatTime, roleNames } from '../lib/format'
 import { useSession } from '../lib/session'
 import { useLoad } from '../lib/useLoad'
+import { usePages } from '../lib/usePages'
 import { usePolling } from '../lib/usePolling'
 import { Reason } from './Monitoring'
 import { useOrganization } from './Organization'
@@ -99,9 +115,9 @@ function describe(request: Request): string {
 }
 
 const requester = (request: Request) =>
-  request.requester_type === 'ai' ? `AI client of ${request.requested_by_name}` : request.requested_by_name
+  request.requester_type === 'ai' ? `AI, for ${request.requested_by_name}` : request.requested_by_name
 
-function RequestTable({ requests }: { requests: Request[] }) {
+export function RequestTable({ requests }: { requests: Request[] }) {
   const { path } = useOrganization()
   return (
     <Table head={['Action', 'Computer', 'Risk', 'Status', 'Requested']}>
@@ -130,48 +146,119 @@ function RequestTable({ requests }: { requests: Request[] }) {
   )
 }
 
-const open = '&status=pending_approval&status=approved&status=dispatched&status=running'
+/** Requests that wait for a decision, with what a person needs to decide. */
+function Waiting({ requests }: { requests: Request[] }) {
+  const { path } = useOrganization()
+  return (
+    <ul className="divide-y divide-slate-200">
+      {requests.map((request) => (
+        <li key={request.id} className="flex flex-wrap items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
+          <div className="min-w-0 max-w-prose">
+            <p>
+              <Link className="font-medium text-sky-900 underline" to={`${path}/maintenance/${request.id}`}>
+                {describe(request)}
+              </Link>{' '}
+              on {request.computer_name}, {request.lab_name}
+            </p>
+            <p className="mt-1 text-sm break-words text-slate-700">“{request.reason}”</p>
+            <p className="mt-1 text-sm text-slate-600">
+              {requester(request)}, {formatAgo(request.created_at)}. Risk: {risks[request.risk].toLowerCase()}. Expires{' '}
+              {formatTime(request.expires_at)}.
+            </p>
+          </div>
+          {request.can_approve ? (
+            <ActionLink look="primary" to={`${path}/maintenance/${request.id}`}>
+              Review
+            </ActionLink>
+          ) : (
+            <span className="text-sm text-slate-600">Someone else must decide</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const history = {
+  all: [
+    'Everything that was decided',
+    '&status=approved&status=dispatched&status=running&status=succeeded&status=failed&status=unknown&status=rejected&status=cancelled&status=expired',
+  ],
+  active: ['In progress', '&status=approved&status=dispatched&status=running'],
+  succeeded: ['Done', '&status=succeeded'],
+  problems: ['Failed or unknown', '&status=failed&status=unknown'],
+  stopped: ['Rejected, cancelled or expired', '&status=rejected&status=cancelled&status=expired'],
+} as const
+
+function History({ query }: { query: string }) {
+  const { path } = useOrganization()
+  const requests = usePages<Request>(`${path}/action-requests?limit=25${query}`)
+  usePolling(requests.reload, 10)
+  return (
+    <Loaded {...requests}>
+      {({ items, more }) =>
+        items.length ? (
+          <>
+            <RequestTable requests={items} />
+            {more && (
+              <Button look="secondary" className="mt-4" onClick={requests.showOlder}>
+                Show older requests
+              </Button>
+            )}
+          </>
+        ) : (
+          <Empty>Nothing here yet.</Empty>
+        )
+      }
+    </Loaded>
+  )
+}
 
 export function Maintenance() {
   const { path, isAdmin } = useOrganization()
-  const [all, setAll] = useState(false)
-  const load = useCallback(
-    () => api<Page<Request>>('GET', `${path}/action-requests?limit=100${all ? '' : open}`),
-    [path, all],
-  )
-  const requests = useLoad(load)
-  usePolling(requests.reload, 10)
+  const [shown, setShown] = useState<keyof typeof history>('all')
+  const waiting = usePages<Request>(`${path}/action-requests?limit=50&status=pending_approval`)
+  usePolling(waiting.reload, 10)
   return (
     <>
-      <div className="flex flex-wrap items-end gap-6">
-        <div className="w-56">
-          <Select label="Show" value={all ? 'all' : 'open'} onChange={(e) => setAll(e.target.value === 'all')}>
-            <option value="open">Open requests</option>
-            <option value="all">All requests</option>
-          </Select>
-        </div>
+      <PageTitle title="Maintenance" about="Every action needs a person’s approval. To request one, open a computer.">
         {isAdmin && (
-          <Link className="pb-2 text-sm font-medium text-sky-900 underline" to="settings">
+          <ActionLink look="secondary" to="settings">
             Maintenance settings
-          </Link>
+          </ActionLink>
         )}
-      </div>
-      <div className="mt-6">
-        <Loaded {...requests}>
-          {({ items, next_cursor }) =>
+      </PageTitle>
+      <Section title="Waiting for approval">
+        <Loaded {...waiting}>
+          {({ items, more }) =>
             items.length ? (
               <>
-                <RequestTable requests={items} />
-                {next_cursor && <p className="mt-3 text-sm text-slate-600">Only the newest 100 are shown.</p>}
+                {/* What this person can decide comes first. */}
+                <Waiting requests={items.toSorted((a, b) => Number(b.can_approve) - Number(a.can_approve))} />
+                {more && (
+                  <Button look="secondary" className="mt-4" onClick={waiting.showOlder}>
+                    Show older requests
+                  </Button>
+                )}
               </>
             ) : (
-              <p className="max-w-prose text-slate-700">
-                {all ? 'No requests yet.' : 'No open requests.'} To request an action, open a computer.
-              </p>
+              <Empty>No request is waiting.</Empty>
             )
           }
         </Loaded>
-      </div>
+      </Section>
+      <Section title="Action history">
+        <div className="mb-6 max-w-xs">
+          <Select label="Show" value={shown} onChange={(e) => setShown(e.target.value as keyof typeof history)}>
+            {Object.entries(history).map(([value, [name]]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <History key={shown} query={history[shown][1]} />
+      </Section>
     </>
   )
 }
@@ -244,61 +331,60 @@ function eventActor(event: Schemas['ActionEvent']): string {
   if (event.actor_type === 'system') return 'Dispatcher'
   if (event.actor_type === 'agent') return 'Computer'
   const name = event.actor_name ?? 'Former member'
-  return event.actor_type === 'ai' ? `AI client of ${name}` : name
+  return event.actor_type === 'ai' ? `AI, for ${name}` : name
 }
 
 export function MaintenanceRequest() {
-  const { path } = useOrganization()
+  const { path, overview } = useOrganization()
   const { requestId } = useParams()
   const load = useCallback(() => api<Detail>('GET', `${path}/action-requests/${requestId}`), [path, requestId])
   const detail = useLoad(load)
   usePolling(detail.reload, 5)
   return (
     <>
-      <Link to=".." relative="path" className="text-sm underline">
-        All requests
-      </Link>
+      <ActionLink to={`${path}/maintenance`}>All requests</ActionLink>
       <Loaded {...detail}>
         {(request) => {
           const result = request.result as { code?: string; metrics?: Record<string, number> } | null
           return (
             <>
-              <div className="mt-3 flex flex-wrap items-center gap-4">
-                <h2 className="text-xl font-semibold">{request.title}</h2>
+              <PageTitle title={request.title} about={request.effect}>
                 <Status status={request.status} />
-              </div>
-              <p className="mt-2 max-w-prose">{request.effect}</p>
-              <dl className="mt-6 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3 [&_dt]:text-slate-600">
-                {[
-                  ['Computer', <Link className="underline" to={`${path}/computers/${request.computer_id}`}>{request.computer_name}</Link>],
-                  ['Lab', request.lab_name],
-                  ['Risk', risks[request.risk]],
-                  ...Object.entries(request.params).map(([key, value]) => [names[key] ?? key, text(value)]),
-                  ['Requested by', requester(request)],
-                  ['Requested', formatTime(request.created_at)],
-                  ...(request.status === 'pending_approval' || request.status === 'approved'
-                    ? [['Expires', formatTime(request.expires_at)]]
-                    : []),
-                ].map(([name, value]) => (
-                  <div key={String(name)}>
-                    <dt>{name}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="mt-6 max-w-prose">
-                <h3 className="text-sm text-slate-600">
-                  {request.requester_type === 'ai' ? 'Reason, written by an AI. Check it yourself.' : 'Reason'}
-                </h3>
-                <p className="break-words">{request.reason}</p>
-              </div>
+              </PageTitle>
+              <Card>
+                <Facts
+                  items={[
+                    [
+                      'Computer',
+                      <Link className="underline" to={`${path}/computers/${request.computer_id}`}>
+                        {request.computer_name}
+                      </Link>,
+                    ],
+                    ['Lab', request.lab_name],
+                    ['Risk', risks[request.risk]],
+                    ...Object.entries(request.params).map(([key, value]) => [names[key] ?? key, text(value)] as const),
+                    ['Requested by', requester(request)],
+                    ['Requested', formatTime(request.created_at)],
+                    ...(request.status === 'pending_approval' || request.status === 'approved'
+                      ? [['Expires', formatTime(request.expires_at)] as const]
+                      : []),
+                  ]}
+                />
+                <div className="mt-6 max-w-prose">
+                  <h2 className="text-sm text-slate-600">
+                    {request.requester_type === 'ai' ? 'Reason, written by an AI. Check it yourself.' : 'Reason'}
+                  </h2>
+                  <p className="break-words">{request.reason}</p>
+                </div>
+              </Card>
               {result?.code && (
                 <Section title="Result">
                   <p className="max-w-prose">{codes[result.code] ?? result.code}</p>
                   <ul className="mt-2 text-sm">
                     {Object.entries(result.metrics ?? {}).map(([key, value]) => (
                       <li key={key}>
-                        {metrics[key] ?? key}: {key.startsWith('bytes') || key.endsWith('bytes') ? formatBytes(value) : value}
+                        {metrics[key] ?? key}:{' '}
+                        {key.startsWith('bytes') || key.endsWith('bytes') ? formatBytes(value) : value}
                       </li>
                     ))}
                   </ul>
@@ -314,7 +400,13 @@ export function MaintenanceRequest() {
                   {request.decision.comment && <p className="mt-1 break-words">“{request.decision.comment}”</p>}
                 </Section>
               )}
-              <Decide request={request} reload={detail.reload} />
+              <Decide
+                request={request}
+                reload={() => {
+                  detail.reload()
+                  overview.reload()
+                }}
+              />
               <Section title="What happened">
                 <Table head={['Time', 'Event', 'Who']}>
                   {request.events.map((event) => (
@@ -457,9 +549,8 @@ export function MaintenanceSettings() {
   }
   return (
     <>
-      <Link to=".." relative="path" className="text-sm underline">
-        All requests
-      </Link>
+      <ActionLink to={`${path}/maintenance`}>All requests</ActionLink>
+      <PageTitle title="Maintenance settings" />
       <Loaded {...settings}>
         {({ enabled, require_distinct_approver: distinct, policies }) => (
           <>

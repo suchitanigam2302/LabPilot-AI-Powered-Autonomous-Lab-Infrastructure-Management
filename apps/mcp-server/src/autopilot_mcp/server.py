@@ -14,6 +14,7 @@ from autopilot_contracts.ai import (
     AiActionHistory,
     AiActionRequest,
     AiActions,
+    AiAlerts,
     AiComparison,
     AiComputers,
     AiComputerSummary,
@@ -71,6 +72,7 @@ SCOPES = {
     "get_diagnostic_report": "metrics:read",
     "get_metrics": "metrics:read",
     "list_action_history": "actions:read",
+    "list_alerts": "metrics:read",
     "list_available_actions": "actions:read",
     "list_computers": "computers:read",
     "list_labs": "computers:read",
@@ -222,6 +224,11 @@ def _add_tools(server: MCPServer[Any], api: Api) -> None:
         return await api.call("GET", f"/computers/{computer_id}/diagnostic-report", AiReport)
 
     @server.tool(annotations=READ)
+    async def list_alerts(computer_id: ComputerId) -> AiAlerts:
+        """List a computer's active and recent alerts with the limits that caused them."""
+        return await api.call("GET", f"/computers/{computer_id}/alerts", AiAlerts)
+
+    @server.tool(annotations=READ)
     async def list_available_actions(computer_id: ComputerId) -> AiActions:
         """List the maintenance actions that may be proposed for a computer, and their limits."""
         return await api.call("GET", f"/computers/{computer_id}/available-actions", AiActions)
@@ -318,6 +325,9 @@ def _add_resources(server: MCPServer[Any], api: Api) -> None:
 def _add_prompts(server: MCPServer[Any]) -> None:
     server.prompt(title="Diagnose a computer", description="Find the cause of a reported symptom")(
         prompts.diagnose_computer
+    )
+    server.prompt(title="Explain an alert", description="What an alert means and what to check")(
+        prompts.explain_alert
     )
     server.prompt(title="Check a lab", description="Find the most urgent problems in one lab")(
         prompts.check_lab

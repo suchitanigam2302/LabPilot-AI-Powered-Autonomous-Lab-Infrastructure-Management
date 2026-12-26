@@ -38,10 +38,7 @@ export function MonitoringSwitch({ enabled, reload }: { enabled: boolean; reload
 export function ProcessMonitoring() {
   const { path } = useOrganization()
   const { confirmed } = useSession()
-  const load = useCallback(
-    () => api<Schemas['ProcessMonitoring']>('GET', `${path}/process-monitoring`),
-    [path],
-  )
+  const load = useCallback(() => api<Schemas['ProcessMonitoring']>('GET', `${path}/process-monitoring`), [path])
   const settings = useLoad(load)
   const [saved, setSaved] = useState(false)
   return (
@@ -50,8 +47,8 @@ export function ProcessMonitoring() {
         {({ enabled, process_keys, catalog }) => (
           <div className="max-w-prose space-y-4">
             <p>
-              This is <strong>{enabled ? 'on' : 'off'}</strong>. Choose any of these system processes, or none to
-              turn it off. No other process can be monitored.
+              This is <strong>{enabled ? 'on' : 'off'}</strong>. Choose any of these system processes, or none to turn
+              it off. No other process can be monitored.
             </p>
             {saved && <Notice kind="success">Saved. Computers follow within a few minutes.</Notice>}
             <Form
@@ -79,7 +76,9 @@ export function ProcessMonitoring() {
                       <span className="font-medium">{entry.title}</span>
                       <span className="block text-sm text-slate-600">
                         {entry.purpose} Reports{' '}
-                        {entry.reports_usage ? 'whether it runs, and its processor and memory use.' : 'only whether it runs.'}
+                        {entry.reports_usage
+                          ? 'whether it runs, and its processor and memory use.'
+                          : 'only whether it runs.'}
                       </span>
                     </span>
                   </label>

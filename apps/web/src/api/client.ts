@@ -53,7 +53,7 @@ export async function listAll<T>(path: string): Promise<T[]> {
   const items: T[] = []
   let cursor: string | null = null
   do {
-    const query: string = cursor ? `?limit=200&cursor=${cursor}` : '?limit=200'
+    const query: string = (path.includes('?') ? '&' : '?') + (cursor ? `limit=200&cursor=${cursor}` : 'limit=200')
     const page: Page<T> = await api('GET', `${path}${query}`)
     items.push(...page.items)
     cursor = page.next_cursor

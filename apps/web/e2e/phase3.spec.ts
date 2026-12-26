@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { newPerson, register, turnOnMfa } from './people'
+import { addLab, createCollege, menu, newPerson, register, turnOnMfa } from './people'
 
 test('people decide what runs, and an AI client can only suggest', async ({ browser }) => {
   test.setTimeout(120_000)
@@ -14,14 +14,9 @@ test('people decide what runs, and an AI client can only suggest', async ({ brow
   }
   await register(admin)
   await turnOnMfa(page)
-  await page.goto('/')
-  await page.getByLabel('Name').fill(`West College ${randomUUID().slice(0, 4)}`)
-  await page.getByRole('button', { name: 'Create organization' }).click()
-  await expect(page.getByRole('heading', { name: /West College/ })).toBeVisible()
-  await page.getByLabel('Name').fill('Physics')
-  await page.getByRole('button', { name: 'Add lab' }).click()
-  await expect(page.getByRole('cell', { name: 'Physics', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Computers' }).click()
+  await createCollege(page, `West College ${randomUUID().slice(0, 4)}`)
+  await addLab(page, 'Physics')
+  await menu(page, 'Computers').click()
   await page.getByRole('button', { name: 'Create enrollment token' }).click()
   const enrollment = await page.getByLabel('Enrollment token').inputValue()
   const options = ['run', '--no-sync', 'autopilot-simulator', '--count', '1', '--seconds', '75', '--executor']
@@ -37,7 +32,7 @@ test('people decide what runs, and an AI client can only suggest', async ({ brow
     // Everything starts off.
     await computer.click()
     await expect(page.getByText('Maintenance is off for this organization.')).toBeVisible()
-    await page.getByRole('link', { name: 'Maintenance', exact: true }).click()
+    await menu(page, 'Maintenance').click()
     await page.getByRole('link', { name: 'Maintenance settings' }).click()
     await expect(page.getByRole('heading', { name: /: allowed/ })).toHaveCount(0)
     await page.getByLabel('Reason', { exact: true }).first().fill('Weekly cleaning')
@@ -52,7 +47,7 @@ test('people decide what runs, and an AI client can only suggest', async ({ brow
     await picture('maintenance-settings')
 
     // A person requests, a person approves, the computer reports.
-    await page.getByRole('link', { name: 'Computers' }).click()
+    await menu(page, 'Computers').click()
     await computer.click()
     await page.getByLabel('Action').selectOption('Delete old temporary files')
     await page.getByLabel('Older than (days)').fill('30')
@@ -69,7 +64,7 @@ test('people decide what runs, and an AI client can only suggest', async ({ brow
     await picture('request-done')
 
     // An AI client can suggest, and nothing happens until a person decides.
-    await page.getByRole('link', { name: 'AI access' }).click()
+    await menu(page, 'AI access').click()
     await page.getByLabel('Reason').fill('Trying it out')
     await page.getByRole('button', { name: 'Turn AI clients on' }).click()
     await page.getByLabel('Name of the client').fill('Office laptop')
@@ -85,8 +80,8 @@ test('people decide what runs, and an AI client can only suggest', async ({ brow
         stdio: 'pipe',
       })
     client()
-    await page.getByRole('link', { name: 'Maintenance', exact: true }).click()
-    await expect(page.getByRole('cell', { name: 'AI client of Ada Admin' })).toBeVisible()
+    await menu(page, 'Maintenance').click()
+    await expect(page.getByText('AI, for Ada Admin')).toBeVisible()
     await page.getByRole('link', { name: 'Synchronize the clock' }).click()
     await expect(page.getByText('Reason, written by an AI. Check it yourself.')).toBeVisible()
     await picture('ai-request')
@@ -95,7 +90,7 @@ test('people decide what runs, and an AI client can only suggest', async ({ brow
     await expect(page.getByText('Rejected by Ada Admin')).toBeVisible()
 
     // Disconnecting takes effect at once.
-    await page.getByRole('link', { name: 'AI access' }).click()
+    await menu(page, 'AI access').click()
     await page.getByRole('button', { name: 'Disconnect' }).click()
     await expect(page.getByRole('button', { name: 'Disconnect' })).toHaveCount(0)
     expect(client).toThrow()

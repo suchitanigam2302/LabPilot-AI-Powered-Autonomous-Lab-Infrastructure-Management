@@ -49,13 +49,21 @@ def test_role_permissions_match_the_approved_table() -> None:
         Permission.LABS_READ,
         Permission.COMPUTERS_READ,
         Permission.ACTIONS_READ,
+        Permission.ALERTS_READ,
+        Permission.DIAGNOSES_READ,
     }
-    request = read | {Permission.ACTIONS_REQUEST, Permission.MCP_USE}
+    request = read | {
+        Permission.ACTIONS_REQUEST,
+        Permission.MCP_USE,
+        Permission.ALERTS_ACKNOWLEDGE,
+        Permission.DIAGNOSES_CREATE,
+    }
     assert PERMISSIONS[Role.VIEWER] == read
     assert PERMISSIONS[Role.TECHNICIAN] == request
     assert PERMISSIONS[Role.LAB_ADMIN] == request | {
         Permission.LABS_UPDATE,
         Permission.COMPUTERS_MANAGE,
+        Permission.ALERT_RULES_MANAGE,
     }
     assert PERMISSIONS[Role.ORG_ADMIN] == set(Permission)
     assert SUPPORT_ROLE is Role.VIEWER

@@ -15,7 +15,7 @@ from autopilot_server.api.deps import (
     pending_session,
     public_route,
 )
-from autopilot_server.api.internal import our_service
+from autopilot_server.api.internal import our_service, our_worker
 from autopilot_server.db.context import set_organization, set_user
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
@@ -56,7 +56,9 @@ def test_every_route_declares_how_it_is_protected(world: Any) -> None:
                 assert any(isinstance(call, AiClient) for call in found), path
                 continue
             if path.startswith("/internal/"):
-                assert our_service in found, path
+                # Exactly one of them: the MCP server must not reach the worker's route.
+                assert (our_service in found) != (our_worker in found), path
+                assert (our_worker in found) == path.endswith("/mcp-token"), path
                 continue
             guards = {public_route, current_session, pending_session}
             if (context.path or "").startswith("/agent/"):
@@ -75,6 +77,12 @@ def test_no_organization_route_is_reachable_from_another_organization(world: Any
     computer = device.id
     request = theirs.ask(computer, "sync_time").json()["id"]
     session = theirs.ai_session()["id"]
+    device.send(*range(12), cpu_percent=99)
+    world.evaluate(theirs)
+    alert = theirs.admin.get(f"{theirs.path}/alerts").json()["items"][0]["id"]
+    rule = theirs.admin.get(f"{theirs.path}/alert-rules").json()[0]["id"]
+    theirs.enable_ai()
+    diagnosis = theirs.diagnose(computer).json()["id"]
     routes = org_routes(world.app)
     assert len(routes) > 15
     for method, path in routes:
@@ -82,8 +90,10 @@ def test_no_organization_route_is_reachable_from_another_organization(world: Any
         target = target.replace("{lab_id}", lab).replace("{user_id}", theirs.admin.id)
         target = target.replace("{computer_id}", computer).replace("{token_id}", str(uuid4()))
         target = target.replace("{request_id}", request).replace("{session_id}", session)
-        target = target.replace("{action_key}", "sync_time")
+        target = target.replace("{action_key}", "sync_time").replace("{alert_id}", alert)
+        target = target.replace("{rule_id}", rule).replace("{diagnosis_id}", diagnosis)
         target = target.replace("{invitation_id}", str(uuid4())).replace("{grant_id}", str(uuid4()))
+        assert "{" not in target, path
         response = mine.admin.call(method, target, {} if method != "GET" else None)
         # A missing organization gives the same answer, so nothing is revealed.
         assert response.status_code == 404, (method, path, response.text)
@@ -222,11 +232,43 @@ async def test_the_database_refuses_writes_into_another_organization(
         "DELETE FROM action_requests",
         "UPDATE mcp_sessions SET expires_at = now()",
         "SELECT open_action_organizations()",
+        "INSERT INTO alerts DEFAULT VALUES",
+        "UPDATE alerts SET severity = 'info'",
+        "UPDATE alert_rules SET metric = 'offline'",
+        "DELETE FROM alert_rules",
+        "UPDATE diagnoses SET report = '{}'",
+        "DELETE FROM diagnoses",
+        "INSERT INTO diagnosis_steps DEFAULT VALUES",
+        "INSERT INTO ai_egress_records DEFAULT VALUES",
+        "UPDATE ai_egress_records SET payload = NULL",
+        "UPDATE mcp_sessions SET computer_id = NULL",
+        "SELECT clear_old_ai_data()",
     ],
 )
 async def test_the_api_login_cannot(world: Any, engine_for: EngineFor, statement: str) -> None:
     with pytest.raises(ProgrammingError, match="permission denied"):
         async with engine_for("app_api").begin() as conn:
+            await conn.execute(text(statement))
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE ai_egress_records SET payload = '{}'",
+        "DELETE FROM ai_egress_records",
+        "UPDATE diagnosis_steps SET result = '{}'",
+        "UPDATE diagnoses SET description = 'x'",
+        "INSERT INTO diagnoses DEFAULT VALUES",
+        "UPDATE organizations SET ai_diagnosis_enabled = true",
+        "SELECT 1 FROM mcp_sessions",
+        "SELECT 1 FROM action_requests",
+        "UPDATE action_requests SET status = 'approved'",
+    ],
+)
+async def test_the_worker_login_cannot(world: Any, engine_for: EngineFor, statement: str) -> None:
+    """The process that talks to the AI cannot approve, hide or widen anything."""
+    with pytest.raises(ProgrammingError, match="permission denied"):
+        async with engine_for("app_worker").begin() as conn:
             await conn.execute(text(statement))
 
 

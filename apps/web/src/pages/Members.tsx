@@ -3,11 +3,13 @@ import { api, listAll, type Role, type Schemas } from '../api/client'
 import {
   ActionButton,
   Button,
+  Card,
   CopyBox,
   Field,
   Form,
   Loaded,
   Notice,
+  PageTitle,
   Section,
   Select,
   Table,
@@ -53,7 +55,15 @@ const readRole = (values: Record<string, string>) => ({
   lab_id: values.lab_id || null,
 })
 
-function RoleEditor({ member, labs, save }: { member: Member; labs: Lab[]; save: (roles: RoleScope[]) => Promise<void> }) {
+function RoleEditor({
+  member,
+  labs,
+  save,
+}: {
+  member: Member
+  labs: Lab[]
+  save: (roles: RoleScope[]) => Promise<void>
+}) {
   const [draft, setDraft] = useState(member.roles)
   const labName = (id: string | null | undefined) =>
     id ? (labs.find((lab) => lab.id === id)?.name ?? 'an archived lab') : 'all labs'
@@ -113,123 +123,129 @@ export function Members() {
   const [link, setLink] = useState<{ email: string; url: string }>()
 
   return (
-    <Loaded {...people}>
-      {({ members, invitations, labs }) => {
-        const describe = (scopes: RoleScope[]) =>
-          scopes
-            .map((r) => {
-              const lab = labs.find((l) => l.id === r.lab_id)?.name ?? 'archived lab'
-              return r.lab_id ? `${roleNames[r.role]} (${lab})` : roleNames[r.role]
-            })
-            .join(', ')
-        return (
-          <>
-            <Table head={['Person', 'Role', 'Two-step verification', '']}>
-              {members.map((member) => (
-                <tr key={member.user_id}>
-                  <td>
-                    <span className="font-medium">{member.display_name}</span>
-                    <span className="block text-slate-600">{member.email}</span>
-                  </td>
-                  <td>
-                    {editing === member.user_id ? (
-                      <RoleEditor
-                        member={member}
-                        labs={labs}
-                        save={async (next) => {
-                          await confirmed(() =>
-                            api('PUT', `${path}/members/${member.user_id}/roles`, { roles: next }),
-                          )
-                          setEditing(undefined)
-                          people.reload()
-                          if (member.user_id === me.id) await refresh()
-                        }}
-                      />
-                    ) : (
-                      describe(member.roles)
-                    )}
-                  </td>
-                  <td>{member.mfa_enabled ? 'On' : 'Off'}</td>
-                  <td className="space-x-2">
-                    <Button
-                      look="secondary"
-                      onClick={() => setEditing(editing === member.user_id ? undefined : member.user_id)}
-                    >
-                      {editing === member.user_id ? 'Cancel' : 'Change role'}
-                    </Button>
-                    <ActionButton
-                      look="danger"
-                      confirm={`Remove ${member.display_name} from this organization?`}
-                      action={async () => {
-                        await confirmed(() => api('DELETE', `${path}/members/${member.user_id}/roles`))
-                        people.reload()
-                        if (member.user_id === me.id) await refresh()
-                      }}
-                    >
-                      Remove
-                    </ActionButton>
-                  </td>
-                </tr>
-              ))}
-            </Table>
-
-            <Section title="Invite a person">
-              <div className="max-w-md space-y-4">
-                {link && (
-                  <Notice kind="success">
-                    <p className="mb-3">
-                      Send this link to {link.email} yourself. It works once, for 7 days, and is not
-                      shown again.
-                    </p>
-                    <CopyBox label="Invitation link" value={link.url} />
-                  </Notice>
-                )}
-                <Form
-                  submit="Create invitation"
-                  onSubmit={async (values) => {
-                    const created = await confirmed(() =>
-                      api<Schemas['CreatedInvitation']>('POST', `${path}/invitations`, {
-                        email: values.email,
-                        ...readRole(values),
-                      }),
-                    )
-                    const url = `${window.location.origin}/invite#${created.token}`
-                    setLink({ email: created.email, url })
-                    people.reload()
-                  }}
-                >
-                  <Field label="Email" name="email" type="email" required />
-                  <RoleFields labs={labs} />
-                </Form>
-              </div>
-            </Section>
-
-            {invitations.length > 0 && (
-              <Section title="Waiting invitations">
-                <Table head={['Email', 'Role', 'Expires', '']}>
-                  {invitations.map((invitation) => (
-                    <tr key={invitation.id}>
-                      <td>{invitation.email}</td>
-                      <td>{describe([invitation])}</td>
-                      <td>{formatTime(invitation.expires_at)}</td>
+    <>
+      <PageTitle title="People" />
+      <Loaded {...people}>
+        {({ members, invitations, labs }) => {
+          const describe = (scopes: RoleScope[]) =>
+            scopes
+              .map((r) => {
+                const lab = labs.find((l) => l.id === r.lab_id)?.name ?? 'archived lab'
+                return r.lab_id ? `${roleNames[r.role]} (${lab})` : roleNames[r.role]
+              })
+              .join(', ')
+          return (
+            <>
+              <Card>
+                <Table head={['Person', 'Role', 'Two-step verification', '']}>
+                  {members.map((member) => (
+                    <tr key={member.user_id}>
                       <td>
-                        <ActionButton
-                          action={async () => {
-                            await api('DELETE', `${path}/invitations/${invitation.id}`)
-                            people.reload()
-                          }}
-                        >
-                          Withdraw
-                        </ActionButton>
+                        <span className="font-medium">{member.display_name}</span>
+                        <span className="block text-slate-600">{member.email}</span>
+                      </td>
+                      <td>
+                        {editing === member.user_id ? (
+                          <RoleEditor
+                            member={member}
+                            labs={labs}
+                            save={async (next) => {
+                              await confirmed(() =>
+                                api('PUT', `${path}/members/${member.user_id}/roles`, { roles: next }),
+                              )
+                              setEditing(undefined)
+                              people.reload()
+                              if (member.user_id === me.id) await refresh()
+                            }}
+                          />
+                        ) : (
+                          describe(member.roles)
+                        )}
+                      </td>
+                      <td>{member.mfa_enabled ? 'On' : 'Off'}</td>
+                      <td>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            look="secondary"
+                            onClick={() => setEditing(editing === member.user_id ? undefined : member.user_id)}
+                          >
+                            {editing === member.user_id ? 'Cancel' : 'Change role'}
+                          </Button>
+                          <ActionButton
+                            look="danger"
+                            confirm={`Remove ${member.display_name} from this organization?`}
+                            action={async () => {
+                              await confirmed(() => api('DELETE', `${path}/members/${member.user_id}/roles`))
+                              people.reload()
+                              if (member.user_id === me.id) await refresh()
+                            }}
+                          >
+                            Remove
+                          </ActionButton>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </Table>
+              </Card>
+
+              <Section title="Invite a person">
+                <div className="max-w-md space-y-4">
+                  {link && (
+                    <Notice kind="success">
+                      <p className="mb-3">
+                        Send this link to {link.email} yourself. It works once, for 7 days, and is not shown again.
+                      </p>
+                      <CopyBox label="Invitation link" value={link.url} />
+                    </Notice>
+                  )}
+                  <Form
+                    submit="Create invitation"
+                    onSubmit={async (values) => {
+                      const created = await confirmed(() =>
+                        api<Schemas['CreatedInvitation']>('POST', `${path}/invitations`, {
+                          email: values.email,
+                          ...readRole(values),
+                        }),
+                      )
+                      const url = `${window.location.origin}/invite#${created.token}`
+                      setLink({ email: created.email, url })
+                      people.reload()
+                    }}
+                  >
+                    <Field label="Email" name="email" type="email" required />
+                    <RoleFields labs={labs} />
+                  </Form>
+                </div>
               </Section>
-            )}
-          </>
-        )
-      }}
-    </Loaded>
+
+              {invitations.length > 0 && (
+                <Section title="Waiting invitations">
+                  <Table head={['Email', 'Role', 'Expires', '']}>
+                    {invitations.map((invitation) => (
+                      <tr key={invitation.id}>
+                        <td>{invitation.email}</td>
+                        <td>{describe([invitation])}</td>
+                        <td>{formatTime(invitation.expires_at)}</td>
+                        <td>
+                          <ActionButton
+                            action={async () => {
+                              await api('DELETE', `${path}/invitations/${invitation.id}`)
+                              people.reload()
+                            }}
+                          >
+                            Withdraw
+                          </ActionButton>
+                        </td>
+                      </tr>
+                    ))}
+                  </Table>
+                </Section>
+              )}
+            </>
+          )
+        }}
+      </Loaded>
+    </>
   )
 }

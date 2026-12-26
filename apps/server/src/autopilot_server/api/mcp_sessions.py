@@ -40,7 +40,10 @@ async def set_mcp_access(body: McpAccessRequest, access: Manager) -> McpAccessSt
         if not body.enabled:
             # Otherwise old sessions would come back when access is turned on again.
             await access.conn.execute(
-                text("UPDATE mcp_sessions SET revoked_at = now() WHERE revoked_at IS NULL")
+                text(
+                    "UPDATE mcp_sessions SET revoked_at = now() "
+                    "WHERE revoked_at IS NULL AND diagnosis_id IS NULL"
+                )
             )
         await access.record(
             "mcp_access.enabled" if body.enabled else "mcp_access.disabled",
@@ -69,7 +72,8 @@ async def create_mcp_session(
     active = await access.conn.scalar(
         text(
             "SELECT count(*) FROM mcp_sessions "
-            "WHERE user_id = :u AND revoked_at IS NULL AND expires_at > now()"
+            "WHERE user_id = :u AND revoked_at IS NULL AND expires_at > now() "
+            "AND diagnosis_id IS NULL"
         ),
         {"u": access.user_id},
     )
@@ -125,7 +129,8 @@ async def list_mcp_sessions(access: User) -> list[McpSession]:
             SELECT s.id, s.label, s.scopes, u.display_name AS user_name, s.created_at,
                 s.expires_at, s.last_used_at
             FROM mcp_sessions s JOIN users u ON u.id = s.user_id
-            WHERE s.revoked_at IS NULL AND s.expires_at > now() AND (:all OR s.user_id = :user)
+            WHERE s.revoked_at IS NULL AND s.expires_at > now() AND s.diagnosis_id IS NULL
+                AND (:all OR s.user_id = :user)
             ORDER BY s.id DESC LIMIT 200
             """
         ),
@@ -140,7 +145,7 @@ async def revoke_mcp_session(session_id: UUID, access: User) -> None:
     revoked = await access.conn.scalar(
         text(
             "UPDATE mcp_sessions SET revoked_at = now() WHERE id = :id AND revoked_at IS NULL "
-            "AND (:all OR user_id = :user) RETURNING id"
+            "AND diagnosis_id IS NULL AND (:all OR user_id = :user) RETURNING id"
         ),
         {"id": session_id, "all": access.org_role is Role.ORG_ADMIN, "user": access.user_id},
     )

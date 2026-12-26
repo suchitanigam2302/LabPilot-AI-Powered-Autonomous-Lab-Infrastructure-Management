@@ -19,8 +19,11 @@ from autopilot_server import __version__
 from autopilot_server.api import (
     agent,
     ai,
+    alerts,
     auth,
     computers,
+    dashboard,
+    diagnoses,
     internal,
     labs,
     maintenance,
@@ -167,6 +170,9 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         monitoring,
         labs,
         computers,
+        dashboard,
+        alerts,
+        diagnoses,
         maintenance,
         mcp_sessions,
         support,
@@ -175,4 +181,5 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         ai,
     ):
         app.include_router(module.router)
+    app.include_router(internal.worker_router)
     return app

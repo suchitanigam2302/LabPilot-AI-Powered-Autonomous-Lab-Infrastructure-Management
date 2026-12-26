@@ -18,6 +18,7 @@ def make_app(env: str = "test") -> FastAPI:
                 "app_secret_key": "x" * 32,
                 "token_signing_secret": "x" * 32,
                 "mcp_service_secret": "x" * 32,
+                "worker_service_secret": "x" * 32,
             }
         )
     )

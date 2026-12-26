@@ -7,7 +7,16 @@ afterEach(cleanup)
 test('missing readings leave a gap', () => {
   const points = [0, 1, 2, 6, 7].map((at) => ({ at, value: at }))
   expect(segments(points, 1).map((s) => s.length)).toEqual([3, 2])
-  expect(segments([{ at: 0, value: 1 }, { at: 1, value: null }, { at: 2, value: 1 }], 1)).toHaveLength(2)
+  expect(
+    segments(
+      [
+        { at: 0, value: 1 },
+        { at: 1, value: null },
+        { at: 2, value: 1 },
+      ],
+      1,
+    ),
+  ).toHaveLength(2)
   expect(segments([], 1)).toEqual([])
 })
 

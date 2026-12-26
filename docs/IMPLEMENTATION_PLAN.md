@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Implementation Plan
 
-The core decisions are finalized (section 6.1). **Phases 0 to 3 are implemented.** Phase 3 was redefined on 2026-12-26, so the later phases have new numbers. Each open security decision in section 6.2 blocks the phase shown there.
+The core decisions are finalized (section 6.1). **Phases 0 to 4 are implemented.** Phases 3 and 4 were redefined on 2026-12-26. Phase 5 is what remains before Gemini may see real data. Each open security decision in section 6.2 blocks the phase shown there.
 Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## 1. Approach
@@ -16,9 +16,8 @@ flowchart TD
   P0[Phase 0: Foundations] --> P1[Phase 1: Identity, tenancy, labs]
   P1 --> P2[Phase 2: Agent and monitoring]
   P2 --> P3[Phase 3: Secure MCP operations]
-  P2 --> P4[Phase 4: Alerts]
-  P3 --> P5[Phase 5: AI diagnosis with Gemini]
-  P4 --> P5
+  P3 --> P4[Phase 4: SaaS dashboard and AI assistant]
+  P4 --> P5[Phase 5: Gemini with real data]
   P3 --> P6[Phase 6: Release to real computers]
   P5 --> P7[Phase 7: Pilot and hardening]
   P6 --> P7
@@ -113,7 +112,7 @@ This phase brings together what the first plan called MCP tools, approvals and e
 - Dispatcher that signs commands, and an executor that verifies them and runs only built-in actions
 - Simulated maintenance program, approval screens and action history
 
-**Postponed:** auto-approval of low-risk requests, and MCP tools for alerts, which do not exist yet. **Not included:** the built-in Gemini diagnosis.
+**Postponed:** auto-approval of low-risk requests. MCP tools for alerts and the built-in diagnosis followed in Phase 4.
 
 **Status on 2026-12-26**
 
@@ -132,41 +131,46 @@ This phase brings together what the first plan called MCP tools, approvals and e
 
 **Release gate.** Do not install the executor on a real lab computer until the open rows above and decisions S4 and S5 are settled. `restart_computer` stays disabled after that until low- and medium-risk actions have run in the pilot without a safety incident.
 
-### Phase 4: Alerts
+### Phase 4: SaaS dashboard and AI assistant
 
-- Rules, evaluation, hysteresis, operating hours
-- Offline detection and lab-level grouping
-- Alert list and acknowledgement
-- Default rules for new organizations
+This phase brings together what the first plan called alerts and AI diagnosis.
 
-**Exit criteria**
-- Every simulator scenario produces exactly the expected alerts.
-- A lab outside operating hours raises no offline alerts.
-- Restarting the worker neither loses nor duplicates alerts.
+- Responsive web app: dashboard, lab and computer pages, history, alerts, approvals, action history, audit log and settings
+- Alert rules, evaluation, hysteresis, opening hours, offline alerts, lab outages, acknowledgement, and default rules for every organization
+- AI assistant: symptom, sanitized description with preview, a report with evidence, proposals for approval, and a view of the data sent
+- The organization's AI switch, off by default, with a daily limit
+- Description sanitizer, egress gate, and tokens bound to one computer and one diagnosis
+- Gemini adapter, and a test model with fixed rules for development and CI
 
-### Phase 5: AI diagnosis with Gemini
+**Status on 2026-12-26**
+
+| Criterion | Result |
+|---|---|
+| Simulated faults produce the expected alerts | Passed. A cloned identity stays a finding and opens no alert |
+| A lab outside opening hours raises no offline alerts | Passed |
+| Restarting the worker neither loses nor duplicates alerts | Passed |
+| A diagnosis token cannot read another computer, even in the same lab | Passed |
+| A failed AI provider does not affect monitoring or alerts | Passed: diagnoses have their own queue and loops |
+| Planted hostnames, names, paths and addresses never appear in a request to the AI | Passed, for captured requests |
+| No name from a test list survives sanitization | Passed for about 190 names, except names that are also ordinary words |
+| An unknown value blocks the request | Passed |
+| With AI off, nothing is sent, even by a diagnosis that is already running | Passed |
+| The tests notice when a protection is removed | Passed for 21 protections, removed one at a time |
+| The whole journey works in a browser, also at phone width | Passed with the test model |
+| **Gemini itself** | **Open.** No request was ever sent to Google, because there is no API key. The adapter was tested with the real SDK against a local stand-in |
+
+Without a configured provider, the web app says that AI diagnosis is not set up.
+
+### Phase 5: Gemini with real data
 
 - Live check of the chosen model with synthetic data: tool calls, stateless history and the separate report call
-- Description sanitizer with preview, and its reviewed vocabulary
-- The organization's AI switch, off by default
-- Egress gate, built **before** any call that uses monitoring data
-- Tokens bound to one computer and one diagnosis
-- Gemini loop with limits, validation and step logging
-- Per-organization AI setting and the "data sent" view
+- Evaluation suite with labelled scenarios (section 4.3)
 - Comparison of `gemini-3.8-flash` and `gemini-helium`
-- Diagnosis screens showing evidence
-- Fake provider and evaluation suite
-
-The order of phases 4 and 5 is a proposal and can be changed.
+- Decision S3, and native-speaker reviews if descriptions in other languages are needed
 
 **Exit criteria**
 - The evaluation thresholds in section 4.3 are met.
-- A diagnosis token cannot read a different computer, even in the same lab.
-- With Gemini unreachable, monitoring and alerts continue normally.
-- Canary values planted in hostnames, usernames, paths, IP addresses and labels never appear in captured Gemini requests.
-- No name from a test list of student names survives description sanitization, apart from documented ordinary-word names.
-- An unknown or unexpected field blocks the request rather than being sent.
-- With AI off, no request to Gemini is made, including from diagnoses already running.
+- S3 and S7 are settled. Until then, Gemini may receive synthetic data only.
 
 ### Phase 6: Release to real computers
 

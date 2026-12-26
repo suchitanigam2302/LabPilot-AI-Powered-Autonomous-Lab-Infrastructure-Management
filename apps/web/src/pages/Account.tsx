@@ -1,7 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useState } from 'react'
 import { api, type Schemas } from '../api/client'
-import { ActionButton, Button, Field, Form, Loaded, Notice, Section, Table } from '../components/ui'
+import { ActionButton, Button, Field, Form, Loaded, Notice, PageTitle, Section, Table } from '../components/ui'
 import { formatTime } from '../lib/format'
 import { useMe, useSession } from '../lib/session'
 import { useLoad } from '../lib/useLoad'
@@ -17,10 +17,12 @@ function TwoStep() {
       <div className="max-w-md space-y-4">
         <Notice kind="success">Two-step verification is on.</Notice>
         <p>
-          Save these recovery codes somewhere safe. Each works once if you lose your phone. They are
-          not shown again.
+          Save these recovery codes somewhere safe. Each works once if you lose your phone. They are not shown again.
         </p>
-        <ul aria-label="Recovery codes" className="grid grid-cols-2 gap-2 rounded-md bg-slate-100 p-4 font-mono text-sm">
+        <ul
+          aria-label="Recovery codes"
+          className="grid grid-cols-2 gap-2 rounded-md bg-slate-100 p-4 font-mono text-sm"
+        >
           {codes.map((code) => (
             <li key={code}>{code}</li>
           ))}
@@ -70,9 +72,7 @@ function TwoStep() {
         <ActionButton
           look="primary"
           action={async () =>
-            setSetup(
-              await confirmed(() => api<Schemas['MfaSetupResponse']>('POST', '/me/mfa/setup')),
-            )
+            setSetup(await confirmed(() => api<Schemas['MfaSetupResponse']>('POST', '/me/mfa/setup')))
           }
         >
           Set up
@@ -93,22 +93,13 @@ function TwoStep() {
       <Form
         submit="Turn on"
         onSubmit={async (values) => {
-          const result = await confirmed(() =>
-            api<Schemas['RecoveryCodesResponse']>('POST', '/me/mfa/enable', values),
-          )
+          const result = await confirmed(() => api<Schemas['RecoveryCodesResponse']>('POST', '/me/mfa/enable', values))
           setCodes(result.recovery_codes)
           setSetup(undefined)
           await refresh()
         }}
       >
-        <Field
-          label="Code"
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9]{6}"
-          required
-        />
+        <Field label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required />
       </Form>
     </div>
   )
@@ -127,7 +118,13 @@ function Password() {
           setChanged(true)
         }}
       >
-        <Field label="Current password" name="current_password" type="password" autoComplete="current-password" required />
+        <Field
+          label="Current password"
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+        />
         <Field
           label="New password"
           hint="At least 12 characters."
@@ -181,7 +178,7 @@ export function Account() {
   const me = useMe()
   return (
     <>
-      <h1 className="text-2xl font-semibold">Your account</h1>
+      <PageTitle title="Your account" />
       <p className="mt-1 text-slate-600">
         {me.display_name}, {me.email}
       </p>

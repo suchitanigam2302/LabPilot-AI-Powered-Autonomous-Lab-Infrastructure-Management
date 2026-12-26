@@ -1,12 +1,10 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { formatTime } from '../lib/format'
 
 export type Point = { at: number; value: number | null }
 
-const width = 720
 const height = 150
 const plot = { left: 40, right: 12, top: 12, bottom: 22 }
-const innerWidth = width - plot.left - plot.right
 const innerHeight = height - plot.top - plot.bottom
 
 /** Split where readings are missing, so a gap is never drawn as a line. */
@@ -37,6 +35,15 @@ export function PercentChart({
   step: number
 }) {
   const [active, setActive] = useState<number>()
+  // Drawn at its real size, so the text stays readable on a phone.
+  const [width, setWidth] = useState(720)
+  const measure = useCallback((figure: HTMLElement | null) => {
+    if (!figure) return
+    const observer = new ResizeObserver(() => setWidth(Math.max(240, figure.clientWidth)))
+    observer.observe(figure)
+    return () => observer.disconnect()
+  }, [])
+  const innerWidth = width - plot.left - plot.right
   const known = points.filter((p): p is { at: number; value: number } => p.value !== null)
   const x = (at: number) => plot.left + (Math.max(0, at - start) / (end - start)) * innerWidth
   const y = (value: number) => plot.top + (1 - value / 100) * innerHeight
@@ -65,7 +72,7 @@ export function PercentChart({
   }
 
   return (
-    <figure className="mt-6">
+    <figure ref={measure} className="mt-6">
       <figcaption className="flex justify-between text-sm">
         <span className="font-medium">{title}</span>
         <span aria-live="polite" className="text-slate-700">
@@ -98,7 +105,7 @@ export function PercentChart({
               </text>
             </g>
           ))}
-          {[0, 0.25, 0.5, 0.75, 1].map((share) => (
+          {(width < 480 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((share) => (
             <text
               key={share}
               x={plot.left + share * innerWidth}

@@ -95,6 +95,7 @@ def test_the_ai_api_is_exactly_this(world: Any) -> None:
         ("GET", "/ai/v1/labs"),
         ("GET", "/ai/v1/labs/{lab_id}"),
         ("GET", "/ai/v1/computers"),
+        ("GET", "/ai/v1/computers/{computer_id}/alerts"),
         ("GET", "/ai/v1/computers/{computer_id}/summary"),
         ("GET", "/ai/v1/computers/{computer_id}/system-processes"),
         ("GET", "/ai/v1/computers/{computer_id}/metric-summary"),
@@ -146,7 +147,7 @@ def test_nothing_that_identifies_people_or_computers_leaves(world: Any, scene: A
         response = client.get(target.replace("{request_id}", request))
         assert response.status_code == 200, (target, response.text)
         answers.append(response.text)
-    assert len(answers) == 11
+    assert len(answers) == 12
     everything = " ".join(answers)
     assert "canary" not in everything.lower()
     assert technician.email not in everything

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { newPerson, register, turnOnMfa } from './people'
+import { addLab, createCollege, menu, newPerson, register, turnOnMfa } from './people'
 
 test('computers join a lab, problems are found, and monitoring can be stopped', async ({ browser }) => {
   test.setTimeout(150_000)
@@ -9,16 +9,11 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
   const { page } = admin
   await register(admin)
   await turnOnMfa(page)
-  await page.goto('/')
-  await page.getByLabel('Name').fill(`East College ${randomUUID().slice(0, 4)}`)
-  await page.getByRole('button', { name: 'Create organization' }).click()
-  await expect(page.getByRole('heading', { name: /East College/ })).toBeVisible()
-  await page.getByLabel('Name').fill('Physics')
-  await page.getByRole('button', { name: 'Add lab' }).click()
-  await expect(page.getByRole('cell', { name: 'Physics', exact: true })).toBeVisible()
+  await createCollege(page, `East College ${randomUUID().slice(0, 4)}`)
+  await addLab(page, 'Physics')
 
   // Process monitoring starts off, and only the catalog can be chosen.
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await menu(page, 'Settings').click()
   await expect(page.getByRole('checkbox')).toHaveCount(4)
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0)
   await page.getByRole('checkbox', { name: /Antivirus engine/ }).check()
@@ -26,7 +21,7 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
   await page.getByRole('button', { name: 'Save selection' }).click()
   await expect(page.getByText('Saved. Computers follow')).toBeVisible()
 
-  await page.getByRole('link', { name: 'Computers' }).click()
+  await menu(page, 'Computers').click()
   await page.getByLabel('Number of computers').fill('6')
   await page.getByRole('button', { name: 'Create enrollment token' }).click()
   const token = await page.getByLabel('Enrollment token').inputValue()
@@ -68,7 +63,7 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
     await page.screenshot({ path: `${process.env.SCREENSHOTS}/report.png`, fullPage: true })
   }
 
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await menu(page, 'Settings').click()
   if (process.env.SCREENSHOTS) {
     await expect(page.getByRole('checkbox')).toHaveCount(4)
     await page.screenshot({ path: `${process.env.SCREENSHOTS}/settings.png`, fullPage: true })
@@ -76,6 +71,6 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
   await page.getByLabel('Reason').first().fill('Examination week')
   await page.getByRole('button', { name: 'Turn monitoring off' }).click()
   await expect(page.getByRole('button', { name: 'Turn monitoring on' })).toBeVisible()
-  await page.getByRole('link', { name: 'Computers' }).click()
+  await menu(page, 'Computers').click()
   await expect(row('Front desk')).toContainText('Monitoring off')
 })

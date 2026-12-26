@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router'
 import { api, type MyOrganization, type Schemas } from '../api/client'
-import { Field, Form, Notice, Section } from '../components/ui'
+import { Card, Field, Form, Notice, PageTitle, Section } from '../components/ui'
 import { formatTime, roleNames } from '../lib/format'
 import { useMe, useSession } from '../lib/session'
 
@@ -8,9 +8,7 @@ function describeAccess(organization: MyOrganization): string {
   if (organization.support_expires_at) {
     return `Support access until ${formatTime(organization.support_expires_at)}`
   }
-  const names = new Set(
-    organization.roles.map((r) => roleNames[r.role] + (r.lab_id ? ' for selected labs' : '')),
-  )
+  const names = new Set(organization.roles.map((r) => roleNames[r.role] + (r.lab_id ? ' for selected labs' : '')))
   return [...names].join(', ')
 }
 
@@ -20,17 +18,14 @@ export function Home() {
   const navigate = useNavigate()
   return (
     <>
-      <h1 className="text-2xl font-semibold">Organizations</h1>
+      <PageTitle title="Organizations" />
       {me.organizations.length === 0 && (
-        <p className="mt-4 text-slate-700">
-          You do not belong to an organization yet. Create one, or ask an administrator for an
-          invitation.
-        </p>
+        <Card>You do not belong to an organization yet. Create one, or ask an administrator for an invitation.</Card>
       )}
-      <ul className="mt-6 divide-y divide-slate-200">
+      <ul className="space-y-3">
         {me.organizations.map((organization) => (
-          <li key={organization.id} className="py-3">
-            <Link className="font-medium text-sky-800 underline" to={`/orgs/${organization.id}/labs`}>
+          <li key={organization.id} className="rounded-lg border border-slate-200 bg-white p-4">
+            <Link className="font-medium text-sky-800 underline" to={`/orgs/${organization.id}`}>
               {organization.name}
             </Link>
             <p className="text-sm text-slate-600">{describeAccess(organization)}</p>
@@ -45,7 +40,7 @@ export function Home() {
             onSubmit={async (values) => {
               const created = await api<Schemas['Organization']>('POST', '/orgs', values)
               await refresh()
-              await navigate(`/orgs/${created.id}/labs`)
+              await navigate(`/orgs/${created.id}`)
             }}
           >
             <Field label="Name" name="name" required minLength={2} maxLength={100} />

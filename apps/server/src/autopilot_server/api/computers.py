@@ -9,6 +9,7 @@ from autopilot_process_catalog import CATALOG
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import RowMapping, text
 
+from autopilot_server import alerts
 from autopilot_server.actions import cancel_open
 from autopilot_server.api.deps import Access, OrgAccess, RequireOrg
 from autopilot_server.api.errors import ApiError, not_found, permission_denied
@@ -33,7 +34,8 @@ from autopilot_server.api.schemas import (
     VolumeUsage,
 )
 from autopilot_server.authz import Permission, allows
-from autopilot_server.health import CONDITIONS
+from autopilot_server.diagnoses import stop_diagnoses
+from autopilot_server.health import CONDITIONS, LIMITS, SUMMARIES
 from autopilot_server.security import digest, new_token
 
 router = APIRouter(prefix="/api/v1/orgs/{org_id}", tags=["computers"])
@@ -72,14 +74,20 @@ COMPUTERS = """
         WHERE computer_id = c.id AND ts > now() - interval '1 day' ORDER BY ts DESC LIMIT 1
     ) m ON true
     WHERE c.status = 'active' AND (:all_labs OR c.lab_id = ANY(:lab_ids))
+        AND (CAST(:only_computer AS uuid) IS NULL OR c.id = :only_computer)
 """
 
 
 def visible(access: Access) -> dict[str, Any]:
-    return {"all_labs": access.org_role is not None, "lab_ids": list(access.lab_roles)}
+    """What the caller may see. Every query about computers must use all three."""
+    return {
+        "all_labs": access.org_role is not None,
+        "lab_ids": list(access.lab_roles),
+        "only_computer": access.only_computer,
+    }
 
 
-def _view(row: RowMapping, access: Access) -> dict[str, Any]:
+def computer_view(row: RowMapping, access: Access) -> dict[str, Any]:
     names = ("cpu_percent", "memory_percent", "disk_max_percent")
     role = access.role_in(row["lab_id"])
     return {
@@ -106,7 +114,7 @@ async def load_computer(
     )
     if row is None:
         raise not_found()
-    view = _view(row, access)
+    view = computer_view(row, access)
     if manage and not view["can_manage"]:
         raise permission_denied()
     return view
@@ -156,7 +164,7 @@ async def list_computers(
     ).all()
     page, next_cursor = cut(rows, limit, "id")
     return Page(
-        items=[Computer(**_view(r._mapping, access)) for r in page], next_cursor=next_cursor
+        items=[Computer(**computer_view(r._mapping, access)) for r in page], next_cursor=next_cursor
     )
 
 
@@ -264,6 +272,8 @@ async def retire_computer(computer_id: UUID, access: Reader) -> None:
         "DELETE FROM computer_snapshots WHERE computer_id = :id",
     ):
         await access.conn.execute(text(statement), {"id": computer_id})
+    await alerts.resolve(access.conn, "computer_retired", computer_id=computer_id)
+    await stop_diagnoses(access.conn, "computer_retired", computer_id=computer_id)
     await cancel_open(access.conn, access.actor, "computer_retired", computer_id=computer_id)
     await access.record("computer.retired", "computer", computer_id, name=computer["name"])
 
@@ -347,31 +357,21 @@ async def build_report(access: Access, computer_id: UUID) -> DiagnosticReport:
     coverage = min(100, round(100 * samples / expected))
     open_findings = [f for f in computer.findings if f.resolved_at is None]
 
-    limitations = ["Only fixed rules were used. They cannot see faults inside programs."]
+    limitations = [LIMITS["rules"]]
     if computer.health == "monitoring_off":
-        limitations.append("Monitoring is off, so the readings are not current.")
+        limitations.append(LIMITS["monitoring_off"])
     elif computer.health == "offline":
-        limitations.append("The computer is not reporting. It may be off or disconnected.")
+        limitations.append(LIMITS["offline"])
     if coverage < 90:
-        limitations.append(
-            f"Readings cover about {coverage}% of the period. The computer may have been off."
-        )
+        limitations.append(LIMITS["coverage"].format(coverage))
     if computer.processes_at is None:
-        limitations.append("System process data is not available for this computer.")
+        limitations.append(LIMITS["processes"])
 
-    summaries_by_health: dict[Health, str] = {
-        "healthy": "No problems were found.",
-        "warning": "Something needs attention.",
-        "critical": "This computer needs attention soon.",
-        "offline": "The computer is offline, so its current condition is unknown.",
-        "waiting": "There is not enough recent data to judge this computer.",
-        "monitoring_off": "Monitoring is off for this organization.",
-    }
     return DiagnosticReport(
         generated_at=datetime.now(UTC),
         period_hours=REPORT_HOURS,
         computer=computer,
-        summary=summaries_by_health[computer.health],
+        summary=SUMMARIES[computer.health],
         findings=open_findings,
         recent_findings=[f for f in computer.findings if f.resolved_at],
         metrics=summaries,

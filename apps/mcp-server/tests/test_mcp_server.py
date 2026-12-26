@@ -36,6 +36,7 @@ TOOLS = [
     "get_diagnostic_report",
     "get_metrics",
     "list_action_history",
+    "list_alerts",
     "list_available_actions",
     "list_computers",
     "list_labs",
@@ -151,6 +152,7 @@ async def test_the_surface_is_exactly_what_was_reviewed(api: FakeApi) -> None:
         assert {p.name: [a.name for a in p.arguments or []] for p in listed} == {
             "diagnose_computer": ["computer_id", "symptom"],
             "check_lab": ["lab_id"],
+            "explain_alert": ["computer_id", "alert_id"],
             "review_maintenance_options": ["computer_id"],
         }
     for tool in tools:

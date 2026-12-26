@@ -73,6 +73,10 @@ services:
       APP_SECRET_KEY: ${APP_SECRET_KEY:?Run python scripts/setup_env.py first}
       TOKEN_SIGNING_SECRET: ${TOKEN_SIGNING_SECRET:?Run python scripts/setup_env.py first}
       MCP_SERVICE_SECRET: ${MCP_SERVICE_SECRET:?Run python scripts/setup_env.py first}
+      WORKER_SERVICE_SECRET: ${WORKER_SERVICE_SECRET:?Run python scripts/setup_env.py first}
+      # The API shows which provider is used. It never gets the key.
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
       MCP_PUBLIC_URL: http://localhost:${MCP_PORT:-8100}/mcp
       WEB_ORIGINS: '["http://localhost:${WEB_PORT:-5173}", "http://127.0.0.1:${WEB_PORT:-5173}"]'
       # Development only. Both default to the strict setting elsewhere.
@@ -103,6 +107,13 @@ services:
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql://app_worker:${APP_WORKER_PASSWORD}@postgres:5432/autopilot
+      API_URL: http://api:8000
+      MCP_URL: http://mcp:8100/mcp
+      WORKER_SERVICE_SECRET: ${WORKER_SERVICE_SECRET:?Run python scripts/setup_env.py first}
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      # Only this service holds the key.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     networks: [data, app]
     depends_on:
       api: { condition: service_healthy }

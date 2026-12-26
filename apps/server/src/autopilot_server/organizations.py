@@ -26,6 +26,7 @@ async def create_organization(conn: AsyncConnection, name: str) -> tuple[UUID, s
         text("INSERT INTO organizations (id, name, slug) VALUES (:id, :name, :slug)"),
         {"id": org_id, "name": name, "slug": slug},
     )
+    await conn.execute(text("SELECT create_default_alert_rules()"))
     return org_id, slug
 
 

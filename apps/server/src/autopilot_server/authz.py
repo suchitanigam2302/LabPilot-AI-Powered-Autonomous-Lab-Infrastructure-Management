@@ -27,6 +27,11 @@ class Permission(StrEnum):
     ACTIONS_READ = "actions:read"
     ACTIONS_REQUEST = "actions:request"
     MCP_USE = "mcp:use"
+    ALERTS_READ = "alerts:read"
+    ALERTS_ACKNOWLEDGE = "alerts:acknowledge"
+    ALERT_RULES_MANAGE = "alert_rules:manage"
+    DIAGNOSES_READ = "diagnoses:read"
+    DIAGNOSES_CREATE = "diagnoses:create"
 
 
 # From least to most powerful.
@@ -38,13 +43,21 @@ _VIEWER = frozenset(
         Permission.LABS_READ,
         Permission.COMPUTERS_READ,
         Permission.ACTIONS_READ,
+        Permission.ALERTS_READ,
+        Permission.DIAGNOSES_READ,
     }
 )
-_TECHNICIAN = _VIEWER | {Permission.ACTIONS_REQUEST, Permission.MCP_USE}
+_TECHNICIAN = _VIEWER | {
+    Permission.ACTIONS_REQUEST,
+    Permission.MCP_USE,
+    Permission.ALERTS_ACKNOWLEDGE,
+    Permission.DIAGNOSES_CREATE,
+}
 PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.VIEWER: _VIEWER,
     Role.TECHNICIAN: _TECHNICIAN,
-    Role.LAB_ADMIN: _TECHNICIAN | {Permission.LABS_UPDATE, Permission.COMPUTERS_MANAGE},
+    Role.LAB_ADMIN: _TECHNICIAN
+    | {Permission.LABS_UPDATE, Permission.COMPUTERS_MANAGE, Permission.ALERT_RULES_MANAGE},
     Role.ORG_ADMIN: frozenset(Permission),
 }
 # Approved support staff can look, but never change anything.

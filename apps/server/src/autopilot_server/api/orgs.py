@@ -123,6 +123,8 @@ async def list_audit_events(
     cursor: Annotated[int | None, Query(ge=1)] = None,
     event_type: Annotated[str | None, Query(max_length=100)] = None,
     actor_id: UUID | None = None,
+    # The part before the dot, such as "action" for "action.approved".
+    category: Annotated[str | None, Query(pattern=r"^[a-z_]{1,50}$")] = None,
 ) -> Page[AuditEvent]:
     """Newest first."""
     rows = (
@@ -136,10 +138,18 @@ async def list_audit_events(
                 WHERE (CAST(:cursor AS bigint) IS NULL OR e.seq < :cursor)
                     AND (CAST(:type AS text) IS NULL OR e.event_type = :type)
                     AND (CAST(:actor AS uuid) IS NULL OR e.actor_id = :actor)
+                    AND (CAST(:category AS text) IS NULL
+                        OR split_part(e.event_type, '.', 1) = :category)
                 ORDER BY e.seq DESC LIMIT :limit
                 """
             ),
-            {"cursor": cursor, "type": event_type, "actor": actor_id, "limit": limit + 1},
+            {
+                "cursor": cursor,
+                "type": event_type,
+                "actor": actor_id,
+                "category": category,
+                "limit": limit + 1,
+            },
         )
     ).all()
     page, next_cursor = cut(rows, limit, "seq")

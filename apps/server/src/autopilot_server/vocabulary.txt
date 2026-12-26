@@ -1,0 +1,87 @@
+# Words that may appear in a problem description sent to the AI provider.
+# Reviewed list: everyday English and computer terms. Everything else becomes [removed].
+# Never add names, places, departments, courses or subjects. Words that are also common
+# names (will, mark, may, rose, grant, bill, sunny, faith) are left out on purpose.
+a about above after afternoon again against ago all almost already also always am an and any
+anymore anyone anything anywhere appear appears are around as ask asked asking asks at away
+back bad be became because become becomes been before began begin beginning begins behind being
+below besides best better between big both bottom but by
+call called can cannot came cause caused causes certain change changed changes check checked
+clear cleared click clicked clicking clicks close closed closes cold come comes coming common
+completely constantly continue continues continuously correct correctly could couldn't cut cuts
+daily damaged day days dead delay delayed delays did didn't die died dies different difficult dim
+do does doesn't doing don't done down dropped dropping drops during dust dusty
+each earlier early else empty end ended ends enough entire entirely even evening ever every
+everyone everything everywhere exact exactly except extra extremely
+fails fail failed failing failure failures fast faster few fewer final finally find fine finish
+finished finishes first five fix fixed for forever found four freeze freezes freezing frequent
+frequently from front froze frozen full fully
+gave get gets getting give gives go goes going gone good got gradually great green
+had half happen happened happening happens hard hardly has hasn't have haven't having heavily
+heavy help here high higher highest hot hour hourly hours how however
+if immediately in incorrect incorrectly increased increases inside instantly instead intermittent
+intermittently into is isn't issue issues it its itself
+just keep keeps kept know known
+large last lasted lasts late later least leave left less like likely little long longer look
+looked looks lose loses losing loss lost lots loud louder low lower
+made make makes making many maybe message messages middle might minute minutes missing moment
+month monthly months more morning most mostly much must
+near nearly need needed needs never new next night nine no nobody noise noises noisy none normal
+normally not nothing noticed now number
+occasionally occur occurs odd of off often old on once one only opened opens open or other others
+otherwise our out outside over own
+part parts past people per perhaps person please possible possibly previous previously probably
+problem problems proper properly put
+quick quickly quiet quite random randomly rarely reach rather ready really reason recent recently red
+regular regularly repeat repeated repeatedly repeats replace replaced report reported reports
+rest right room round
+said same saw say says second seconds see seem seemed seems seen sent serious several severe
+short should show showed showing shown shows side similar simple since six slight slightly slow
+slowed slower slowest slowing slowly slows small smell so solid some someone something sometimes
+somewhere soon sound sounds staff start started starting starts stay stays still stop stopped
+stopping stops strange stuck student students such sudden suddenly sure
+take taken takes taking teacher ten than that the their them then there these they thing things
+think this those though three through time times to today together told too took top totally
+touch touched tried tries trouble true try trying turn turned turning turns twice two
+unable under unexpected unexpectedly unknown unless unstable until unusual unusually up upon us
+use used useful user users uses using usual usually
+various very visible
+wait waited waiting waits want wants warm was wasn't watch way we week weekly weeks well went
+were weren't what when whenever where whether which while who whole why with within without won't
+work worked working works worse worst would wouldn't wrong
+year years yellow yes yesterday yet you your zero
+# Computer terms
+access account accounts activation adapter administrator alert alerts antimalware antivirus app
+application applications apps attached audio automatic automatically backup banner battery beep
+beeping beeps bios black blank blinking blinks blocked blue bluetooth boot booted booting boots
+browser browsers buffering button buttons cable cables cache camera card cd charger charging
+classroom clock column computer computers connect connected connecting connection connections
+connects copied copy copying corrupt corrupted cpu crash crashed crashes crashing cursor data
+date delete deleted desktop detected device devices disabled disconnect disconnected
+disconnects disk disks display displays dns document documents domain download downloaded
+downloading downloads drive driver drivers drives dvd enabled error errors ethernet execute
+export external fan fans file files firewall flash flicker flickering flickers folder folders
+font format frame gb ghost gpu graphics group hang hanging hangs hardware hdmi headphones heat
+heating hz icon icons image images input install installation installed installing installs
+interface internal internet invalid jam jammed kb key keyboard keys lab laboratory lag lagging
+laggy lags laptop led lid light lights limit limited line lines link linux list load loaded
+loading loads lock locked locks log login logged logging logout logs machine machines mb media
+memory menu microphone microsoft missing mode monitor monitors motherboard mouse music network
+networks notification notifications numbers offline online operating option options os output
+overheat overheated overheating overheats page pages paper partition password path pc performance
+permission permissions physical picture pin pixel pixels play playback plug plugged pointer
+policy pop popup port ports power powered powers print printed printer printers printing prints
+process processes processor profile program programs projector prompt protection proxy queue ram
+reboot rebooted rebooting reboots reconnect refresh remote remove removed request reset resets
+resolution respond responding responds response responsive restart restarted restarting restarts
+restore router run running runs safe save saved saves saving scan scanner scanning scans screen
+screens script scroll search security server servers service services session setting settings
+setup share shared shortcut shut shutdown shuts shutting sign signal signed signs site size sleep
+software sound space speaker speakers speed spooler ssd startup status storage stored stutter
+stutters switch switched switches switching sync synchronize system systems tab table task tasks
+temperature temporary terminal test text time title toner toolbar touchpad unavailable unlock
+unplugged unreachable unreadable unresponsive update updated updates updating upgrade upgraded
+upload uploads usb utility version video videos view virus vpn wallpaper warning warnings web
+website websites wifi window windows wire wired wireless wires zone
+# Everyday software that labs report by name
+adobe blender chrome edge excel firefox java office outlook powerpoint python teams word zoom

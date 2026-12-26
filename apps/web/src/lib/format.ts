@@ -25,8 +25,21 @@ export function formatAgo(value: string, now = Date.now()): string {
   return `${Math.floor(hours / 24)} days ago`
 }
 
-export const formatPercent = (value: number | null | undefined) =>
-  value == null ? 'No data' : `${Math.round(value)}%`
+export const formatPercent = (value: number | null | undefined) => (value == null ? 'No data' : `${Math.round(value)}%`)
 
 export const formatBytes = (value: number) =>
   value >= 1024 ** 3 ? `${Math.round(value / 1024 ** 3)} GB` : `${Math.round(value / 1024 ** 2)} MB`
+
+/** A readable name for a technical one, such as "min_age_days". */
+export const humanize = (name: string) => {
+  const words = name.replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+export function formatDuration(from: string, to: string | null, now = Date.now()): string {
+  const minutes = Math.round(((to ? Date.parse(to) : now) - Date.parse(from)) / 60_000)
+  if (minutes < 1) return 'under 1 min'
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  return hours < 48 ? `${hours} h ${minutes % 60} min` : `${Math.round(hours / 24)} days`
+}

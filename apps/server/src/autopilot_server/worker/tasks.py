@@ -1,4 +1,4 @@
-"""Recurring work: health checks, hourly summaries and housekeeping.
+"""Recurring work: health checks, alerts, hourly summaries and housekeeping.
 
 Several workers may schedule the same task. The queue drops duplicates that are
 still waiting, and every task is safe to repeat.
@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from autopilot_server.alerts import evaluate_alerts
 from autopilot_server.db import jobs
 from autopilot_server.db.context import set_organization
 from autopilot_server.health import evaluate_organization
@@ -57,6 +58,10 @@ async def evaluate_health(engine: AsyncEngine, job: jobs.Job) -> None:
     await _in_organization(engine, job, evaluate_organization)
 
 
+async def check_alert_rules(engine: AsyncEngine, job: jobs.Job) -> None:
+    await _in_organization(engine, job, evaluate_alerts)
+
+
 async def roll_up_metrics(engine: AsyncEngine, job: jobs.Job) -> None:
     await _in_organization(engine, job, roll_up)
 
@@ -67,10 +72,13 @@ async def clean_up(engine: AsyncEngine, _: jobs.Job) -> None:
         await conn.execute(text("SELECT maintain_metric_partitions()"))
     async with engine.begin() as conn:
         await conn.execute(text("SELECT delete_finished_jobs()"))
+    async with engine.begin() as conn:
+        await conn.execute(text("SELECT clear_old_ai_data()"))
 
 
 HANDLERS: Mapping[str, Callable[[AsyncEngine, jobs.Job], Awaitable[None]]] = {
     "health.evaluate": evaluate_health,
+    "alerts.evaluate": check_alert_rules,
     "metrics.roll_up": roll_up_metrics,
     "metrics.clean_up": clean_up,
 }
@@ -82,7 +90,9 @@ class Scheduler:
     EVERY_SECONDS: Mapping[str, int] = {
         "metrics.clean_up": 3600,
         "metrics.roll_up": 3600,
+        # Findings first: rules about services build on them.
         "health.evaluate": 60,
+        "alerts.evaluate": 60,
     }
 
     def __init__(self) -> None:

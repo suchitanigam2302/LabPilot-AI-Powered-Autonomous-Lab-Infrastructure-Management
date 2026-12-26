@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Database Schema
 
-PostgreSQL 18. This is the logical design; the Alembic migrations are the executable source of truth. Sections 6 and 7 and the table `idempotency_keys` are planned and do not exist yet.
+PostgreSQL 18. This is the logical design; the Alembic migrations are the executable source of truth. The table `idempotency_keys` is planned and does not exist yet.
 Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## 1. Conventions
@@ -196,14 +196,17 @@ Expiry drops whole partitions. The worker calls `maintain_metric_partitions()` e
 | Column | Type | Notes |
 |---|---|---|
 | `id`, `org_id` | uuid | |
-| `lab_id` | uuid null | Null applies to the whole organization |
+| `lab_id` | uuid null | Null applies to every lab |
 | `name` | text | |
 | `metric` | text | `cpu_percent`, `memory_percent`, `disk_max_percent`, `offline`, `service_down` |
-| `threshold`, `recovery_threshold` | real null | Null for `offline` and `service_down` |
+| `threshold`, `recovery_threshold` | real null | Null for `offline` and `service_down`; recovery is always lower |
 | `service_key` | text null | For `service_down` only |
-| `duration_seconds` | integer | |
+| `duration_minutes` | integer | 5 to 60 |
 | `severity` | text | `info`, `warning`, `critical` |
 | `enabled` | boolean | |
+| `archived_at` | timestamptz null | Deleted rules stay for the history of their alerts |
+
+`create_default_alert_rules()` holds the only definition of the default rules. The migration calls it for existing organizations, and the API for new ones.
 
 ### `alerts`
 
@@ -216,9 +219,10 @@ Expiry drops whole partitions. The worker calls `maintain_metric_partitions()` e
 | `trigger_value`, `last_value` | real null | |
 | `opened_at`, `acknowledged_at`, `resolved_at` | timestamptz | |
 | `acknowledged_by` | uuid null | |
+| `resolution` | text null | `recovered`, `rule_changed`, `monitoring_off`, `computer_retired` |
 
-One active alert per computer and rule: `UNIQUE (computer_id, rule_id) WHERE status IN ('open','acknowledged')`.
-List index: `(org_id, status, opened_at DESC)`.
+One active alert per computer and rule: `UNIQUE (computer_id, rule_id) WHERE status <> 'resolved'`.
+IDs are ordered by time, so lists use `(org_id, id DESC)`.
 
 ## 7. AI diagnosis
 
@@ -232,21 +236,23 @@ List index: `(org_id, status, opened_at DESC)`.
 | `status` | text | `queued`, `running`, `completed`, `failed` |
 | `symptom` | text | One of a fixed list |
 | `description` | text null | Sanitized version only, up to 300 characters |
-| `report` | jsonb null | Validated structure |
-| `failure_code` | text null | |
-| `model`, `prompt_version` | text | For reproducibility |
+| `report` | jsonb null | Validated structure; set only when completed |
+| `failure_code` | text null | Set only when failed |
+| `provider`, `model`, `prompt_version` | text | For reproducibility |
 | `input_tokens`, `output_tokens` | integer | |
-| `started_at`, `finished_at` | timestamptz | |
+| `created_at`, `started_at`, `finished_at` | timestamptz | |
+
+One waiting or running diagnosis per computer, enforced by a unique index. A trigger allows only forward changes of the status and refuses any change to a finished diagnosis.
 
 ### `diagnosis_steps`
 
-`id`, `org_id`, `diagnosis_id`, `seq`, `tool_name`, `arguments` jsonb, `result` jsonb (sanitized), `outcome` (`ok`, `error`, `blocked`), `duration_ms`. Unique `(diagnosis_id, seq)`.
+`id`, `org_id`, `diagnosis_id`, `seq`, `tool_name`, `arguments` jsonb, `result` jsonb (as the model saw it), `outcome` (`ok`, `error`, `blocked`), `duration_ms`. Unique `(diagnosis_id, seq)`. In reports, step 3 is evidence `E3`.
 
 ### `ai_egress_records`
 
-`id`, `org_id`, `diagnosis_id`, `seq`, `payload` jsonb (exactly what was sent), `schema_version`, `configured_model`, `reported_model`, `outcome` (`sent`, `blocked`), `sent_at`.
+`id`, `org_id`, `diagnosis_id`, `seq`, `payload` jsonb (exactly what was sent), `schema_version`, `provider`, `configured_model`, `reported_model`, `outcome` (`sent`, `blocked`), `blocked_rule`, `created_at`.
 
-The row is committed **before** the request is sent. For a blocked request, only the field name and rule are stored, not the offending value. Payloads and step results are cleared after 90 days.
+The row is committed **before** the request is sent. For a blocked request, only the rule and field name are stored, not the offending value. `clear_old_ai_data()` clears payloads and step results after 90 days.
 
 ## 8. Actions
 
@@ -310,7 +316,7 @@ A trigger refuses a row unless its request is approved, unexpired and for the sa
 
 ### `mcp_sessions`
 
-`id`, `org_id`, `user_id`, `label`, `scopes`, `expires_at` (at most 8 hours), `last_used_at`, `revoked_at`. One AI client of one person. The token itself is never stored.
+`id`, `org_id`, `user_id`, `label`, `scopes`, `expires_at` (at most 8 hours), `last_used_at`, `revoked_at`, `diagnosis_id`, `computer_id`. One AI client of one person, or one AI diagnosis. The last two columns are set together, for a diagnosis only. Its session then lasts at most 10 minutes, and each diagnosis can have only one. The token itself is never stored.
 
 ## 9. Audit
 
@@ -339,7 +345,7 @@ A trigger refuses a row unless its request is approved, unexpired and for the sa
 
 ## 10. Infrastructure tables
 
-- **`jobs`**: `id`, `queue` (`default`; `ai` is reserved), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
+- **`jobs`**: `id`, `queue` (`default`, `ai`), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
 - **`idempotency_keys`**: `org_id`, `user_id`, `key`, `request_hash`, `response`, `expires_at` (24 h).
 - **`login_attempts`**: `kind`, `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
 
@@ -375,13 +381,15 @@ Row-level security isolates **organizations**. Lab-level permissions are enforce
 
 | Table | `app_api` | `app_worker` | `app_dispatcher` |
 |---|---|---|---|
-| Labs, computers, rules, roles | read/write | read | read computers and roles |
+| Labs, computers, roles | read/write | read | read computers and roles |
 | `action_policies`, `mcp_sessions` | read/write | – | read policies |
 | `metric_samples` | insert, read | read, manage through functions | – |
 | `health_findings` | read, close | read/write | – |
-| `alerts` | read, update | read/write | – |
-| `diagnoses`, `diagnosis_steps` | read, create | read/write | – |
-| `ai_egress_records` | read | insert, read; update through a function | – |
+| `alert_rules` | read/write | read | – |
+| `alerts` | read, acknowledge, resolve | read/write | – |
+| `diagnoses` | read, create, stop | read, update | – |
+| `diagnosis_steps` | read | insert, read | – |
+| `ai_egress_records` | read | insert, read; can add only the reported model | – |
 | Organization settings, process selections, pauses | read/write | read | read |
 | `action_requests` | read, create, update status | – | read, update status |
 | `action_approvals` | read, **insert** | – | read |

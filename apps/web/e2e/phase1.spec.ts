@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { PASSWORD, newPerson, register, turnOnMfa } from './people'
+import { PASSWORD, createCollege, menu, newPerson, register, turnOnMfa } from './people'
 
 test('a college is set up, staffed and helped by support', async ({ browser }) => {
   const admin = await newPerson(browser, 'Ada Admin')
@@ -12,10 +12,9 @@ test('a college is set up, staffed and helped by support', async ({ browser }) =
   await expect(page.getByText('Administrators need two-step verification')).toBeVisible()
   const recoveryCodes = await turnOnMfa(page)
 
-  await page.goto('/')
-  await page.getByLabel('Name').fill(college)
-  await page.getByRole('button', { name: 'Create organization' }).click()
-  await expect(page.getByRole('heading', { name: college })).toBeVisible()
+  await createCollege(page, college)
+  await expect(page.getByRole('heading', { name: 'Set up monitoring' })).toBeVisible()
+  await menu(page, 'Labs').click()
 
   await page.getByLabel('Name').fill('Physics')
   await page.getByLabel('Monday opens').fill('09:00')
@@ -32,11 +31,11 @@ test('a college is set up, staffed and helped by support', async ({ browser }) =
   await page.getByLabel('Recovery code').fill(recoveryCodes[0] ?? '')
   await page.getByRole('button', { name: 'Verify' }).click()
   // Back to the page they were on.
-  await expect(page.getByRole('heading', { name: college })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Labs' })).toBeVisible()
 
   // A technician joins with an invitation link and sees no administration.
   const technician = await newPerson(browser, 'Tom Technician')
-  await page.getByRole('link', { name: 'People' }).click()
+  await menu(page, 'People').click()
   await page.getByLabel('Email').fill(technician.email)
   await page.getByRole('button', { name: 'Create invitation' }).click()
   await technician.page.goto(await page.getByLabel('Invitation link').inputValue())
@@ -44,12 +43,13 @@ test('a college is set up, staffed and helped by support', async ({ browser }) =
   await technician.page.getByLabel('Password').fill(PASSWORD)
   await technician.page.getByRole('button', { name: 'Create account and join' }).click()
   await technician.page.getByRole('link', { name: college }).click()
+  await menu(technician.page, 'Labs').click()
   await expect(technician.page.getByRole('cell', { name: 'Physics' })).toBeVisible()
   await expect(technician.page.getByRole('link', { name: 'Audit log' })).toHaveCount(0)
   await expect(technician.page.getByRole('button', { name: 'Add lab' })).toHaveCount(0)
 
   // Support sees nothing until the college approves.
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await menu(page, 'Settings').click()
   const slug = await page.getByTestId('slug').innerText()
   const support = await newPerson(browser, 'Sky Support')
   await register(support)
@@ -66,12 +66,13 @@ test('a college is set up, staffed and helped by support', async ({ browser }) =
   await support.page.goto('/')
   await expect(support.page.getByRole('link', { name: college })).toHaveCount(0)
 
-  await page.getByRole('link', { name: 'Support access' }).click()
+  await menu(page, 'Support access').click()
   await page.getByLabel('Allow for').selectOption('30')
   await page.getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByRole('cell', { name: /^Active/ })).toBeVisible()
   await support.page.reload()
   await support.page.getByRole('link', { name: college }).click()
+  await menu(support.page, 'Labs').click()
   await expect(support.page.getByText('Read-only support access')).toBeVisible()
   await expect(support.page.getByRole('cell', { name: 'Physics' })).toBeVisible()
   await expect(support.page.getByRole('button', { name: 'Edit Physics' })).toHaveCount(0)
@@ -81,13 +82,17 @@ test('a college is set up, staffed and helped by support', async ({ browser }) =
   await expect(page.getByRole('cell', { name: 'Ended by an administrator' })).toBeVisible()
   await support.page.reload()
   await expect(support.page.getByText('does not exist, or you cannot access it')).toBeVisible()
-  await page.getByRole('link', { name: 'Audit log' }).click()
+  await menu(page, 'Audit log').click()
   for (const event of ['support.requested', 'support.approved', 'support.request', 'support.revoked']) {
     await expect(page.getByRole('cell', { name: event, exact: true }).first()).toBeVisible()
   }
   if (process.env.SCREENSHOTS) {
-    for (const [name, link] of [['audit', 'Audit log'], ['labs', 'Labs'], ['people', 'People']] as const) {
-      await page.getByRole('link', { name: link }).click()
+    for (const [name, link] of [
+      ['audit', 'Audit log'],
+      ['labs', 'Labs'],
+      ['people', 'People'],
+    ] as const) {
+      await menu(page, link).click()
       await expect(page.getByRole('table').first()).toBeVisible()
       await page.screenshot({ path: `${process.env.SCREENSHOTS}/${name}.png`, fullPage: true })
     }
@@ -99,10 +104,8 @@ test('an existing user joins, and old sessions must confirm the password', async
   const { page } = admin
   await register(admin)
   await turnOnMfa(page)
-  await page.goto('/')
-  await page.getByLabel('Name').fill('South College')
-  await page.getByRole('button', { name: 'Create organization' }).click()
-  await page.getByRole('link', { name: 'People' }).click()
+  await createCollege(page, 'South College')
+  await menu(page, 'People').click()
 
   const member = await newPerson(browser, 'Vik Viewer')
   await register(member)

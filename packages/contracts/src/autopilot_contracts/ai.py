@@ -28,6 +28,23 @@ RequestStatus = Literal[
     "failed",
     "unknown",
 ]
+AlertMetric = Literal[
+    "cpu_percent", "memory_percent", "disk_max_percent", "offline", "service_down"
+]
+AlertStatus = Literal["open", "acknowledged", "resolved"]
+AlertSeverity = Literal["info", "warning", "critical"]
+# What a person can report. A fixed list, so nobody types instructions for an AI.
+Symptom = Literal[
+    "slow",
+    "freezing",
+    "unexpected_restarts",
+    "overheating",
+    "disk_space",
+    "network",
+    "printing",
+    "clock",
+    "other",
+]
 BlockedBy = Literal["monitoring_disabled", "maintenance_disabled", "executor_not_installed"]
 
 
@@ -151,6 +168,24 @@ class AiReport(Out):
     metrics: list[AiMetric]
     coverage_percent: int
     limitations: list[str]
+
+
+class AiAlert(Out):
+    alert_id: UUID
+    status: AlertStatus
+    severity: AlertSeverity
+    metric: AlertMetric
+    threshold: float | None
+    service_key: str | None
+    duration_minutes: int
+    trigger_value: float | None
+    last_value: float | None
+    opened_seconds_ago: int
+    resolved_seconds_ago: int | None
+
+
+class AiAlerts(Out):
+    alerts: list[AiAlert]
 
 
 class AiAction(Out):

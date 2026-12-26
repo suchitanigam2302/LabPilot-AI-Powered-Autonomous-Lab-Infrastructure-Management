@@ -44,3 +44,30 @@ def test_only_computers_with_an_executor_answer_commands(executor: bool) -> None
 
     asyncio.run(beat())
     assert events == (["accepted", "succeeded"] if executor else [])
+
+
+def test_a_dropped_connection_does_not_end_the_simulation(monkeypatch: pytest.MonkeyPatch) -> None:
+    paths: list[str] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if len(paths) <= 2:
+            raise httpx.RemoteProtocolError("Server disconnected")
+        return httpx.Response(200, json={"config": {"process_keys": []}})
+
+    async def no_waiting(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", no_waiting)
+    report = Report()
+
+    async def run() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(server), base_url="http://localhost"
+        ) as http:
+            computer = SimulatedComputer(http, report, "SIM", "healthy", executor=True)
+            await computer.live(asyncio.get_running_loop().time() + 60)
+
+    asyncio.run(run())
+    assert report.connection_errors == 2
+    assert len(paths) > 8

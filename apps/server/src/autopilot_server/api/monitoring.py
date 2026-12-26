@@ -6,6 +6,7 @@ from autopilot_process_catalog import CATALOG
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
 
+from autopilot_server import alerts
 from autopilot_server.api.deps import OrgAccess, RequireOrg
 from autopilot_server.api.schemas import (
     CatalogEntry,
@@ -15,6 +16,7 @@ from autopilot_server.api.schemas import (
     ProcessMonitoringRequest,
 )
 from autopilot_server.authz import Permission
+from autopilot_server.diagnoses import stop_diagnoses
 from autopilot_server.monitoring import lock_settings
 
 router = APIRouter(prefix="/api/v1/orgs/{org_id}", tags=["monitoring"])
@@ -54,6 +56,8 @@ async def set_monitoring(body: MonitoringRequest, access: Manager) -> Monitoring
             await access.conn.execute(
                 text("UPDATE health_findings SET resolved_at = now() WHERE resolved_at IS NULL")
             )
+            await alerts.resolve(access.conn, "monitoring_off")
+            await stop_diagnoses(access.conn, "monitoring_disabled")
         await access.record(
             "monitoring.enabled" if body.enabled else "monitoring.disabled",
             "organization",

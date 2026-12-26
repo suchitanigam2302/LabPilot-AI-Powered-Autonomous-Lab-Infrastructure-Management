@@ -2,7 +2,7 @@
 
 Monitors computers in college labs, diagnoses problems with AI, and runs approved maintenance actions.
 
-**Status:** Phase 3. Colleges can manage labs and people, monitor computers, read diagnostic reports, connect AI clients, and run approved maintenance actions. The executor is not released for real lab computers yet. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+**Status:** Phase 4. Colleges get a dashboard, alerts, monitoring history, an AI assistant and approved maintenance actions. The assistant has not been used with Gemini itself yet, and the executor is not released for real lab computers. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Start
 
@@ -34,7 +34,7 @@ On the Computers page, create an enrollment token for a lab. Then either:
 **Simulate computers** with invented data, including typical faults:
 
 ```sh
-uv run autopilot-simulator --count 6      # asks for the token
+uv run autopilot-simulator --count 6 --seconds 600      # asks for the token
 ```
 
 **Run the real agent on your own computer.** It collects only CPU, memory and drive use, plus any [system processes](docs/PROCESS_CATALOG.md) you selected in Settings.
@@ -78,6 +78,18 @@ docker compose exec dispatcher python -m autopilot_server.dispatcher --public-ke
 
 > **Use it only on a disposable virtual machine.** It has root or SYSTEM rights, is not code-signed, and the Windows installer has never been run. See the [release gate](docs/IMPLEMENTATION_PLAN.md#phase-3-secure-mcp-operations).
 
+## Try the AI assistant
+
+Without an AI provider, the assistant says that it is not set up. In development, a test model can stand in. It follows fixed rules, but uses the real MCP server, privacy checks and approvals, and sends nothing to anyone.
+
+1. Set `AI_PROVIDER=fake` in `.env` and run `docker compose up -d` again.
+2. In the web app, open **AI assistant**, then **AI settings**, and turn AI diagnosis on.
+3. Choose a computer and a symptom. The report links every cause to its evidence. An administrator can also see exactly what was sent.
+
+To use Gemini, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY`. This has never been tried with a real key.
+
+> **Use synthetic data only.** Google may use data from the free tier to improve its products. Which paid service may receive real college data is an [open decision](docs/IMPLEMENTATION_PLAN.md#62-open-security-decisions) (S3).
+
 ## Operator commands
 
 ```sh
@@ -109,7 +121,7 @@ npm run lint
 npm test
 npm run build
 npx playwright install chromium         # once
-npm run e2e                             # needs the containers running
+npm run e2e                             # needs the containers running with AI_PROVIDER=fake
 ```
 
 After changing the API, update the web app's types:
@@ -150,6 +162,7 @@ Folders containing only a README are reserved for a later phase.
 | Password authentication failed | The database keeps the passwords from its first start. If you replaced `.env`, run `docker compose down --volumes`. **This deletes your local database** |
 | Lost your phone and recovery codes | Use the `reset-mfa` command above |
 | The dispatcher is unhealthy after an update | Run `docker compose run --rm --build migrate`. The database is missing its newest tables |
+| The AI assistant says it is not set up | See "Try the AI assistant" above |
 | Agent readings look wrong in Docker | An agent in a container sees the container, not your computer. Run it directly instead |
 
 ## Rules for contributors

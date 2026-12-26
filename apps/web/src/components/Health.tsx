@@ -15,7 +15,9 @@ export const healthLabels: Record<Health, { name: string; symbol: string; style:
 export function HealthBadge({ health }: { health: Health }) {
   const { name, symbol, style } = healthLabels[health]
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-sm font-medium whitespace-nowrap ${style}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-sm font-medium whitespace-nowrap ${style}`}
+    >
       <span aria-hidden="true">{symbol}</span>
       {name}
     </span>

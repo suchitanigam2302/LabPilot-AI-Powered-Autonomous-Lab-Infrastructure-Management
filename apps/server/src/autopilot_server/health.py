@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
+from autopilot_contracts.ai import Health
 from autopilot_process_catalog import CATALOG
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -97,6 +98,24 @@ CONDITIONS: Mapping[str, Condition] = {
             "If neither applies, retire this record, because its credential may be stolen.",
         ),
     ),
+}
+
+
+# Wording of the rule-based report. The egress gate knows these sentences by heart.
+SUMMARIES: Mapping[Health, str] = {
+    "healthy": "No problems were found.",
+    "warning": "Something needs attention.",
+    "critical": "This computer needs attention soon.",
+    "offline": "The computer is offline, so its current condition is unknown.",
+    "waiting": "There is not enough recent data to judge this computer.",
+    "monitoring_off": "Monitoring is off for this organization.",
+}
+LIMITS: Mapping[str, str] = {
+    "rules": "Only fixed rules were used. They cannot see faults inside programs.",
+    "monitoring_off": "Monitoring is off, so the readings are not current.",
+    "offline": "The computer is not reporting. It may be off or disconnected.",
+    "coverage": "Readings cover about {}% of the period. The computer may have been off.",
+    "processes": "System process data is not available for this computer.",
 }
 
 

@@ -107,6 +107,22 @@ source_modules = ["autopilot_server.api", "autopilot_server.worker", "autopilot_
 forbidden_modules = ["autopilot_server.dispatcher"]
 
 [[tool.importlinter.contracts]]
+name = "Only the egress gate can reach the AI provider"
+type = "forbidden"
+source_modules = [
+  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_executor",
+]
+forbidden_modules = ["google"]
+allow_indirect_imports = true
+ignored_imports = ["autopilot_server.worker.egress -> google"]
+
+[[tool.importlinter.contracts]]
+name = "The API never runs diagnoses itself"
+type = "forbidden"
+source_modules = ["autopilot_server.api"]
+forbidden_modules = ["autopilot_server.worker"]
+
+[[tool.importlinter.contracts]]
 name = "The dispatcher never touches the API, worker or MCP"
 type = "forbidden"
 source_modules = ["autopilot_server.dispatcher"]
