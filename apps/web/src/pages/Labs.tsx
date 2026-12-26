@@ -60,17 +60,23 @@ function LabFields({ lab }: { lab?: Lab }) {
           <option key={zone}>{zone}</option>
         ))}
       </Select>
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className="text-sm font-medium">Opening hours</legend>
         <p className="mb-2 text-sm text-slate-600">
           Leave a day empty if the lab is closed. Leave every day empty if it is always open.
         </p>
-        <div aria-hidden="true" className="grid grid-cols-[6rem_1fr_1fr] gap-3 text-sm text-slate-600">
+        <div
+          aria-hidden="true"
+          className="grid grid-cols-[5rem_1fr_1fr] gap-2 sm:grid-cols-[6rem_1fr_1fr] sm:gap-3 text-sm text-slate-600"
+        >
           <span className="col-start-2">Opens</span>
           <span>Closes</span>
         </div>
         {days.map(([day, name]) => (
-          <div key={day} className="grid grid-cols-[6rem_1fr_1fr] items-center gap-3 py-1 text-sm">
+          <div
+            key={day}
+            className="grid grid-cols-[5rem_1fr_1fr] items-center gap-2 py-1 text-sm sm:grid-cols-[6rem_1fr_1fr] sm:gap-3"
+          >
             <span>{name}</span>
             {(['opens', 'closes'] as const).map((edge) => (
               <input
@@ -79,7 +85,7 @@ function LabFields({ lab }: { lab?: Lab }) {
                 name={`${day}_${edge}`}
                 aria-label={`${name} ${edge}`}
                 defaultValue={lab?.operating_hours[day]?.[edge]}
-                className="rounded-md border border-slate-400 px-2 py-1"
+                className="w-full min-w-0 rounded-md border border-slate-400 px-2 py-1"
               />
             ))}
           </div>

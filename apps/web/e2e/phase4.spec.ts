@@ -9,7 +9,7 @@ import { PASSWORD, addLab, createCollege, menu, newPerson, register, turnOnMfa }
 /** Nothing may be wider than the screen. Tables scroll inside their own box. */
 async function fits(page: Page) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-  expect(wide, page.url()).toBeLessThanOrEqual(0)
+  expect.soft(wide, page.url()).toBeLessThanOrEqual(0)
 }
 
 test('a problem is seen, diagnosed by the assistant, approved and fixed', async ({ browser }) => {
