@@ -18,12 +18,16 @@ export function OrganizationLayout() {
   const tabs = isAdmin
     ? [
         ['labs', 'Labs'],
+        ['computers', 'Computers'],
         ['members', 'People'],
         ['support', 'Support access'],
         ['audit', 'Audit log'],
         ['settings', 'Settings'],
       ]
-    : [['labs', 'Labs']]
+    : [
+        ['labs', 'Labs'],
+        ['computers', 'Computers'],
+      ]
   const context: Context = { organization, isAdmin, path: `/orgs/${organization.id}` }
   return (
     <>
@@ -48,7 +52,7 @@ export function OrganizationLayout() {
               </Notice>
             </div>
           )}
-          <nav aria-label="Organization" className="mt-4 flex flex-wrap gap-6 border-b border-slate-300">
+          <nav aria-label="Organization" className="mt-4 flex flex-wrap gap-6 border-b border-slate-300 print:hidden">
             {tabs.map(([to, name]) => (
               <NavLink
                 key={to}

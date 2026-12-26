@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Architecture
 
-Status: hosting, AI data-sharing and process-monitoring decisions finalized on 2026-12-26. Remaining security decisions are listed in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md#62-open-security-decisions). Phases 0 (foundation) and 1 (identity and organizations) are implemented.
+Status: hosting, AI data-sharing and process-monitoring decisions finalized on 2026-12-26. Remaining security decisions are listed in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md#62-open-security-decisions). Phases 0 (foundation), 1 (identity and organizations) and 2 (computer monitoring) are implemented.
 Last updated: 2026-12-26
 
 | Document | Covers |
@@ -9,6 +9,7 @@ Last updated: 2026-12-26
 | [API_CONTRACTS.md](API_CONTRACTS.md) | HTTP contracts for the web app, agents and internal services |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables, tenant isolation, retention |
 | [MCP_SPECIFICATION.md](MCP_SPECIFICATION.md) | MCP tools, resources, prompts and authorization |
+| [PROCESS_CATALOG.md](PROCESS_CATALOG.md) | System processes that can be monitored, and why |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Build order, dependencies, testing strategy, risks, open decisions |
 
 ## 1. Summary
@@ -218,13 +219,16 @@ Dependency rules, enforced by an import linter in CI:
 
 | Data | Interval | Platform notes |
 |---|---|---|
-| CPU, memory, swap, disk usage, network rates, uptime | 60 s | Both platforms, through `psutil` |
+| CPU, memory and disk usage | 60 s | Both platforms, through `psutil` |
 | Allowlisted system processes (**off by default**) | 5 min | Key, running state, CPU and memory only; see section 5.5 |
-| Status of watched services | 5 min | Windows: `psutil`. Linux: `systemctl show` with fixed arguments and no shell |
-| OS, hardware, agent version | At start and daily | Both |
-| Temperature | 60 s | `psutil` offers this on Linux but not Windows; sent as `null` when unavailable |
+| Computer name, OS, processor cores, memory size | At start and daily | Both |
+| Agent version and last start time | 30 s | Both |
 
-A missing reading is `null`, never `0`. Each agent reports its capabilities so the UI can say "not supported" rather than implying a healthy value.
+A missing reading is `null`, never `0`.
+
+**Less than first planned.** Network rates, swap and temperature are not collected. No Phase 2 feature needs them, and network rates could hint at what a student is doing. Watched services became part of the process catalog, so the same off-by-default setting covers them. Drives are named by role (`system`, `data_1`), because mount points can contain a person's name. Removable drives are skipped.
+
+Run `autopilot-agent show` on any computer to print exactly what could be sent.
 
 **Never collected:** usernames, logged-in sessions, command lines, window titles, browser activity, application usage, file names, or keystrokes. The agent contains no code to read them, and no setting can enable them.
 
@@ -248,7 +252,8 @@ The device credential is a random 256-bit value. The server stores only its hash
 **Cloned disk images.** Labs are often built from one master image. If the agent is enrolled before imaging, every clone shares an identity.
 
 - Install the agent in the image **unenrolled**, and supply the token at first boot.
-- The agent sends a hardware fingerprint with each heartbeat. A mismatch returns `409 identity_conflict`, raises an alert, and requires re-enrollment.
+- The agent sends a hashed hardware fingerprint with **every request**. A mismatch returns `409 identity_conflict`: the copy is refused, the original keeps working, and the administrator sees a critical finding for 24 hours.
+- Windows uses the SMBIOS system ID. Linux uses the addresses of built-in network cards, because the SMBIOS ID needs root there. Replacing that hardware means enrolling again.
 
 **Restore-on-reboot software** (Deep Freeze and similar). The agent's data directory must be excluded from restoration. Otherwise the credential, metric buffer and command journal vanish at every reboot.
 
@@ -256,11 +261,10 @@ The device credential is a random 256-bit value. The server stores only its hash
 
 | Message | Direction | Interval | Purpose |
 |---|---|---|---|
-| `POST /agent/v1/heartbeat` | Agent → API | 30 s with ±20% jitter | Liveness; the response carries server time, config version and pending commands |
+| `POST /agent/v1/heartbeat` | Agent → API | 30 s with ±20% jitter | Liveness; the response carries server time and current settings |
 | `POST /agent/v1/metrics` | Agent → API | 60 s | Batch of 1–60 samples |
 | `POST /agent/v1/snapshot` | Agent → API | 5 min and daily | Inventory, services and, if enabled, system processes |
-| `GET /agent/v1/config` | Agent → API | When the version changes | Intervals and watched services |
-| `POST /agent/v1/commands/{id}/events` | Agent → API | Per command | Accepted, rejected or finished |
+| `POST /agent/v1/commands/{id}/events` | Agent → API | Per command | **Phase 6.** Does not exist yet; agents cannot receive commands |
 
 Payloads are in [API_CONTRACTS.md](API_CONTRACTS.md#5-agent-api).
 
@@ -269,18 +273,18 @@ Payloads are in [API_CONTRACTS.md](API_CONTRACTS.md#5-agent-api).
 - Samples go to a local SQLite buffer first and are deleted only after the server acknowledges them. Beyond 24 h, the oldest are dropped.
 - Uploads are safe to repeat: the server ignores duplicates of `(computer_id, ts)`.
 - On failure the agent backs off exponentially from 5 s to 5 min with full jitter, so a lab powering on at 9 a.m. does not stampede the server.
-- Each request includes `protocol_version`. The server supports the current and previous versions, and returns `426` for older ones.
+- Each request includes `protocol_version`. The server returns `426` for unsupported versions.
 
 **Clocks.** Lab clocks are often wrong. Each response includes `server_time`, and the agent uses the offset to stamp samples and evaluate command expiry.
 
-**Presence** is derived from the last heartbeat: online under 90 s, stale from 90 s to 5 min, offline after 5 min. Labs define operating hours so that a lab switched off overnight raises no alerts.
+**Presence** is derived from the last heartbeat: a computer is offline after 5 minutes of silence. Labs define operating hours so that a lab switched off overnight raises no alerts.
 
 ### 5.4 Privilege model
 
 | | Monitor agent | Executor |
 |---|---|---|
 | Installed | Always | Only where maintenance is wanted |
-| Windows account | `LocalService` | `LocalSystem` |
+| Windows account | `LocalService`, started by a scheduled task | `LocalSystem` |
 | Linux account | Dedicated unprivileged user | `root`, restricted by systemd sandboxing |
 | Network access | Outbound HTTPS | None |
 | Input | Server responses | Signed envelopes over a named pipe or Unix socket that only the agent account can open |
@@ -307,22 +311,31 @@ An org_admin controls three separate settings. Every change requires a reason an
 
 Existing history follows normal retention unless an administrator asks for it to be deleted. The switch is separate from the maintenance switch in section 8.6.
 
-**Allowlisted system processes.** The catalog lives in code. Administrators select entries from it but cannot type a process name.
+**Allowlisted system processes.** The catalog lives in code and has four entries: `antimalware_engine`, `os_update`, `print_spooler` and `time_service`. [PROCESS_CATALOG.md](PROCESS_CATALOG.md) gives the reasoning. Administrators select entries but cannot type a process name.
 
-| Key | Why it matters |
-|---|---|
-| `antimalware_engine` | Scans commonly cause high CPU |
-| `os_update` | Updates cause disk and CPU load |
-| `search_indexer` | Indexing causes disk load |
-| `print_spooler` | Common lab failure |
-| `time_service` | Clock problems break logins and certificates |
-
-- Matching happens **on the computer**. Unlisted processes are never reported, not even as a count or an "other" total.
-- A process counts only if its name matches *and* it runs under a system account. If the agent cannot verify the account, it reports nothing.
+- Matching happens **on the computer**, and the server filters again. Unlisted processes are never reported, not even as a count or an "other" total.
+- A process counts only if it belongs to a system account. If the agent cannot verify that, it reports nothing.
 - Reports contain the catalog key, not the process name, path, PID or owner.
 - Browsers, office tools, games, chat, developer tools and script interpreters may not be added to the catalog. Changes need a privacy review.
 
-Unprivileged agents may be unable to read the owner of some system processes, particularly on Windows. Phase 2 must test this early; the fallback is service state, not more privilege.
+### 5.6 Health findings
+
+Every minute the worker compares recent readings with fixed rules in code. No AI is involved.
+
+| Finding | Opens | Critical | Closes |
+|---|---|---|---|
+| Processor busy | ≥ 90% for about 10 min | – | < 80% |
+| Memory nearly full | ≥ 90% for about 10 min | ≥ 97% | < 85% |
+| Drive nearly full | ≥ 90% for about 10 min | ≥ 95% | < 85% |
+| Antivirus engine stopped | Installed, enabled, not running | – | Runs again |
+| Print service stopped (Windows) | Enabled, not running | – | Runs again |
+| Identity used by another computer | At once | Always | 24 h after the last attempt |
+
+- Silence never closes a finding. Late readings fill in charts but never open one.
+- A computer's health is `healthy`, `warning`, `critical`, `offline`, `waiting` (too little data) or `monitoring_off`. It is worked out when read, so it cannot be out of date.
+- The **diagnostic report** combines findings, manual next steps, 24-hour statistics and the report's own limits. It is created on request and not stored.
+
+Phase 3 adds custom rules, opening hours, offline alerts and acknowledgement.
 
 ## 6. Alerting
 

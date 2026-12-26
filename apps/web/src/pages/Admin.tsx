@@ -4,6 +4,7 @@ import { ActionButton, Field, Form, Loaded, Notice, Section, Table } from '../co
 import { formatTime, roleNames } from '../lib/format'
 import { useSession } from '../lib/session'
 import { useLoad } from '../lib/useLoad'
+import { MonitoringSwitch, ProcessMonitoring } from './Monitoring'
 import { useOrganization } from './Organization'
 
 type AuditEvent = Schemas['AuditEvent']
@@ -92,26 +93,13 @@ export function Settings() {
               </Form>
             </div>
           </Section>
-          <Section title="Data and automation">
-            <p className="mb-4 max-w-prose text-slate-700">
-              These features are not available yet. This is how they will start for your organization.
-              You will be able to change them when each feature arrives.
+          <MonitoringSwitch enabled={organization.monitoring_enabled} reload={settings.reload} />
+          <ProcessMonitoring />
+          <Section title="Not available yet">
+            <p className="max-w-prose text-slate-700">
+              AI diagnosis and maintenance actions are off. You will be able to turn them on when they
+              are released.
             </p>
-            <Table head={['Feature', 'Starts']}>
-              {(
-                [
-                  ['Computer monitoring', organization.monitoring_enabled],
-                  ['System process monitoring', organization.process_monitoring_enabled],
-                  ['AI diagnosis', organization.ai_diagnosis_enabled],
-                  ['Maintenance actions', organization.maintenance_enabled],
-                ] as const
-              ).map(([name, on]) => (
-                <tr key={name}>
-                  <td>{name}</td>
-                  <td>{on ? 'On' : 'Off'}</td>
-                </tr>
-              ))}
-            </Table>
           </Section>
         </>
       )}

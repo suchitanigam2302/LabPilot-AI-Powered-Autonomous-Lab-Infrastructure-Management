@@ -46,6 +46,34 @@
         "title": "AcceptInvitationRequest",
         "type": "object"
       },
+      "AgentConfig": {
+        "properties": {
+          "heartbeat_seconds": {
+            "default": 30,
+            "maximum": 600.0,
+            "minimum": 10.0,
+            "title": "Heartbeat Seconds",
+            "type": "integer"
+          },
+          "process_keys": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Process Keys",
+            "type": "array"
+          },
+          "snapshot_seconds": {
+            "default": 300,
+            "maximum": 86400.0,
+            "minimum": 60.0,
+            "title": "Snapshot Seconds",
+            "type": "integer"
+          }
+        },
+        "title": "AgentConfig",
+        "type": "object"
+      },
       "ApproveSupportRequest": {
         "additionalProperties": false,
         "properties": {
@@ -171,6 +199,34 @@
         "title": "AuditEvent",
         "type": "object"
       },
+      "CatalogEntry": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "reports_usage": {
+            "title": "Reports Usage",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "purpose",
+          "reports_usage"
+        ],
+        "title": "CatalogEntry",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "additionalProperties": false,
         "properties": {
@@ -196,6 +252,328 @@
           "new_password"
         ],
         "title": "ChangePasswordRequest",
+        "type": "object"
+      },
+      "Computer": {
+        "properties": {
+          "agent_version": {
+            "title": "Agent Version",
+            "type": "string"
+          },
+          "boot_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boot Time"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "warning",
+              "critical",
+              "offline",
+              "waiting",
+              "monitoring_off"
+            ],
+            "title": "Health",
+            "type": "string"
+          },
+          "hostname": {
+            "title": "Hostname",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "lab_name": {
+            "title": "Lab Name",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "os_family": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os Family",
+            "type": "string"
+          },
+          "os_version": {
+            "title": "Os Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lab_id",
+          "lab_name",
+          "name",
+          "hostname",
+          "display_name",
+          "os_family",
+          "os_version",
+          "agent_version",
+          "health",
+          "last_seen_at",
+          "boot_time",
+          "created_at",
+          "latest",
+          "can_manage"
+        ],
+        "title": "Computer",
+        "type": "object"
+      },
+      "ComputerDetail": {
+        "properties": {
+          "agent_version": {
+            "title": "Agent Version",
+            "type": "string"
+          },
+          "boot_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boot Time"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "cpu_cores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Cores"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "drives": {
+            "items": {
+              "$ref": "#/components/schemas/VolumeUsage"
+            },
+            "title": "Drives",
+            "type": "array"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "warning",
+              "critical",
+              "offline",
+              "waiting",
+              "monitoring_off"
+            ],
+            "title": "Health",
+            "type": "string"
+          },
+          "hostname": {
+            "title": "Hostname",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "lab_name": {
+            "title": "Lab Name",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Bytes"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "os_family": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os Family",
+            "type": "string"
+          },
+          "os_version": {
+            "title": "Os Version",
+            "type": "string"
+          },
+          "processes": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessStatus"
+            },
+            "title": "Processes",
+            "type": "array"
+          },
+          "processes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processes At"
+          }
+        },
+        "required": [
+          "id",
+          "lab_id",
+          "lab_name",
+          "name",
+          "hostname",
+          "display_name",
+          "os_family",
+          "os_version",
+          "agent_version",
+          "health",
+          "last_seen_at",
+          "boot_time",
+          "created_at",
+          "latest",
+          "can_manage",
+          "cpu_cores",
+          "memory_bytes",
+          "drives",
+          "processes",
+          "processes_at",
+          "findings"
+        ],
+        "title": "ComputerDetail",
+        "type": "object"
+      },
+      "CreateEnrollmentTokenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "max_uses": {
+            "default": 1,
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Max Uses",
+            "type": "integer"
+          },
+          "valid_hours": {
+            "default": 24,
+            "maximum": 168.0,
+            "minimum": 1.0,
+            "title": "Valid Hours",
+            "type": "integer"
+          }
+        },
+        "title": "CreateEnrollmentTokenRequest",
         "type": "object"
       },
       "CreateLabRequest": {
@@ -264,6 +642,53 @@
         "title": "CreateOrganizationRequest",
         "type": "object"
       },
+      "CreatedEnrollmentToken": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "max_uses": {
+            "title": "Max Uses",
+            "type": "integer"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "used_count": {
+            "title": "Used Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "lab_id",
+          "max_uses",
+          "used_count",
+          "expires_at",
+          "created_at",
+          "token"
+        ],
+        "title": "CreatedEnrollmentToken",
+        "type": "object"
+      },
       "CreatedInvitation": {
         "properties": {
           "email": {
@@ -311,6 +736,267 @@
         "title": "CreatedInvitation",
         "type": "object"
       },
+      "DiagnosticReport": {
+        "properties": {
+          "computer": {
+            "$ref": "#/components/schemas/ComputerDetail"
+          },
+          "coverage_percent": {
+            "title": "Coverage Percent",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSummary"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "period_hours": {
+            "title": "Period Hours",
+            "type": "integer"
+          },
+          "recent_findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Recent Findings",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generated_at",
+          "period_hours",
+          "computer",
+          "summary",
+          "findings",
+          "recent_findings",
+          "metrics",
+          "coverage_percent",
+          "limitations"
+        ],
+        "title": "DiagnosticReport",
+        "type": "object"
+      },
+      "EnrollRequest": {
+        "properties": {
+          "agent_version": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Agent Version",
+            "type": "string"
+          },
+          "enrollment_token": {
+            "maxLength": 100,
+            "minLength": 20,
+            "title": "Enrollment Token",
+            "type": "string"
+          },
+          "fingerprint_hash": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Fingerprint Hash",
+            "type": "string"
+          },
+          "hostname": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Hostname",
+            "type": "string"
+          },
+          "os_family": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os Family",
+            "type": "string"
+          },
+          "os_version": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Os Version",
+            "type": "string"
+          },
+          "protocol_version": {
+            "default": 1,
+            "title": "Protocol Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enrollment_token",
+          "fingerprint_hash",
+          "hostname",
+          "os_family",
+          "os_version",
+          "agent_version"
+        ],
+        "title": "EnrollRequest",
+        "type": "object"
+      },
+      "EnrollResponse": {
+        "properties": {
+          "computer_id": {
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "credential": {
+            "title": "Credential",
+            "type": "string"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "computer_id",
+          "credential",
+          "server_time"
+        ],
+        "title": "EnrollResponse",
+        "type": "object"
+      },
+      "EnrollmentToken": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "max_uses": {
+            "title": "Max Uses",
+            "type": "integer"
+          },
+          "used_count": {
+            "title": "Used Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "lab_id",
+          "max_uses",
+          "used_count",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "EnrollmentToken",
+        "type": "object"
+      },
+      "Finding": {
+        "properties": {
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "severity",
+          "value",
+          "explanation",
+          "steps",
+          "opened_at",
+          "resolved_at"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -322,6 +1008,138 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "warning",
+              "critical",
+              "offline",
+              "waiting",
+              "monitoring_off"
+            ],
+            "title": "Health",
+            "type": "string"
+          }
+        },
+        "required": [
+          "health",
+          "count"
+        ],
+        "title": "HealthCount",
+        "type": "object"
+      },
+      "HeartbeatRequest": {
+        "properties": {
+          "agent_version": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Agent Version",
+            "type": "string"
+          },
+          "boot_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boot Time"
+          },
+          "protocol_version": {
+            "default": 1,
+            "title": "Protocol Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent_version"
+        ],
+        "title": "HeartbeatRequest",
+        "type": "object"
+      },
+      "HeartbeatResponse": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/AgentConfig"
+          },
+          "monitoring_enabled": {
+            "title": "Monitoring Enabled",
+            "type": "boolean"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server_time",
+          "monitoring_enabled",
+          "config"
+        ],
+        "title": "HeartbeatResponse",
+        "type": "object"
+      },
+      "Inventory": {
+        "properties": {
+          "cpu_cores": {
+            "anyOf": [
+              {
+                "maximum": 4096.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Cores"
+          },
+          "hostname": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Hostname",
+            "type": "string"
+          },
+          "memory_bytes": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.152921504606847e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Bytes"
+          },
+          "os_version": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Os Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "os_version"
+        ],
+        "title": "Inventory",
         "type": "object"
       },
       "Invitation": {
@@ -494,6 +1312,56 @@
         "title": "Lab",
         "type": "object"
       },
+      "LatestMetrics": {
+        "properties": {
+          "cpu_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Percent"
+          },
+          "disk_max_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk Max Percent"
+          },
+          "memory_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Percent"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "cpu_percent",
+          "memory_percent",
+          "disk_max_percent"
+        ],
+        "title": "LatestMetrics",
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -620,6 +1488,164 @@
         "title": "Member",
         "type": "object"
       },
+      "MetricPoint": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "cpu": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          }
+        },
+        "required": [
+          "at",
+          "cpu",
+          "memory",
+          "disk"
+        ],
+        "title": "MetricPoint",
+        "type": "object"
+      },
+      "MetricSeries": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/MetricPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "step_seconds": {
+            "title": "Step Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "step_seconds",
+          "points"
+        ],
+        "title": "MetricSeries",
+        "type": "object"
+      },
+      "MetricSummary": {
+        "properties": {
+          "average": {
+            "title": "Average",
+            "type": "number"
+          },
+          "highest": {
+            "title": "Highest",
+            "type": "number"
+          },
+          "p95": {
+            "title": "P95",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "average",
+          "p95",
+          "highest"
+        ],
+        "title": "MetricSummary",
+        "type": "object"
+      },
+      "MetricsRequest": {
+        "properties": {
+          "protocol_version": {
+            "default": 1,
+            "title": "Protocol Version",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 60,
+            "minItems": 1,
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "samples"
+        ],
+        "title": "MetricsRequest",
+        "type": "object"
+      },
+      "MetricsResponse": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "duplicates": {
+            "title": "Duplicates",
+            "type": "integer"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted",
+          "duplicates",
+          "rejected"
+        ],
+        "title": "MetricsResponse",
+        "type": "object"
+      },
       "MfaSetupResponse": {
         "properties": {
           "otpauth_uri": {
@@ -667,6 +1693,41 @@
           }
         },
         "title": "MfaVerifyRequest",
+        "type": "object"
+      },
+      "MonitoringRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "reason"
+        ],
+        "title": "MonitoringRequest",
+        "type": "object"
+      },
+      "MonitoringState": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "MonitoringState",
         "type": "object"
       },
       "MyOrganization": {
@@ -969,6 +2030,34 @@
         "title": "Page[AuditEvent]",
         "type": "object"
       },
+      "Page_Computer_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Computer"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[Computer]",
+        "type": "object"
+      },
       "Page_Invitation_": {
         "properties": {
           "items": {
@@ -1097,6 +2186,168 @@
           "password"
         ],
         "title": "PasswordRequest",
+        "type": "object"
+      },
+      "ProcessMonitoring": {
+        "properties": {
+          "catalog": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntry"
+            },
+            "title": "Catalog",
+            "type": "array"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "process_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Process Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "process_keys",
+          "catalog"
+        ],
+        "title": "ProcessMonitoring",
+        "type": "object"
+      },
+      "ProcessMonitoringRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "process_keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Process Keys",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "process_keys",
+          "reason"
+        ],
+        "title": "ProcessMonitoringRequest",
+        "type": "object"
+      },
+      "ProcessReading": {
+        "properties": {
+          "cpu_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Percent"
+          },
+          "memory_bytes": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.152921504606847e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Bytes"
+          },
+          "process_key": {
+            "pattern": "^[a-z_]{1,50}$",
+            "title": "Process Key",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "stopped",
+              "disabled",
+              "not_installed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "process_key",
+          "state"
+        ],
+        "title": "ProcessReading",
+        "type": "object"
+      },
+      "ProcessStatus": {
+        "properties": {
+          "cpu_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Percent"
+          },
+          "memory_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Bytes"
+          },
+          "process_key": {
+            "title": "Process Key",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "stopped",
+              "disabled",
+              "not_installed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "process_key",
+          "title",
+          "state"
+        ],
+        "title": "ProcessStatus",
         "type": "object"
       },
       "RecoveryCodesResponse": {
@@ -1281,6 +2532,42 @@
         "title": "SetRolesRequest",
         "type": "object"
       },
+      "SnapshotRequest": {
+        "properties": {
+          "inventory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Inventory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protocol_version": {
+            "default": 1,
+            "title": "Protocol Version",
+            "type": "integer"
+          },
+          "system_processes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProcessReading"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Processes"
+          }
+        },
+        "title": "SnapshotRequest",
+        "type": "object"
+      },
       "SupportRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1324,6 +2611,39 @@
           "code"
         ],
         "title": "TotpRequest",
+        "type": "object"
+      },
+      "UpdateComputerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 0,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "lab_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Id"
+          }
+        },
+        "title": "UpdateComputerRequest",
         "type": "object"
       },
       "UpdateLabRequest": {
@@ -1453,6 +2773,29 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VolumeUsage": {
+        "properties": {
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "total_bytes",
+          "free_bytes"
+        ],
+        "title": "VolumeUsage",
+        "type": "object"
       }
     }
   },
@@ -1462,6 +2805,176 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/agent/v1/enroll": {
+      "post": {
+        "description": "Exchange an enrollment token for a credential that belongs to one computer.",
+        "operationId": "enroll",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enroll",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/v1/heartbeat": {
+      "post": {
+        "description": "Report that the computer is on, and receive the current settings.",
+        "operationId": "heartbeat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeartbeatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Heartbeat",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/v1/metrics": {
+      "post": {
+        "operationId": "metrics",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Metrics",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/v1/snapshot": {
+      "post": {
+        "operationId": "snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Snapshot",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Snapshot",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login",
@@ -2189,6 +3702,468 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/computers": {
+      "get": {
+        "operationId": "list_computers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lab_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lab Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "health",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "healthy",
+                    "warning",
+                    "critical",
+                    "offline",
+                    "waiting",
+                    "monitoring_off"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Health"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Computer_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Computers",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/computers/{computer_id}": {
+      "get": {
+        "operationId": "get_computer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Computer",
+        "tags": [
+          "computers"
+        ]
+      },
+      "patch": {
+        "description": "Rename a computer or move it to another lab.",
+        "operationId": "update_computer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateComputerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Computer",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/diagnostic-report": {
+      "get": {
+        "description": "Explain a computer's condition from fixed rules. No AI is involved.",
+        "operationId": "diagnostic_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diagnostic Report",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/metrics": {
+      "get": {
+        "description": "Averages over time. Gaps are left out rather than filled.",
+        "operationId": "get_metrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSeries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Metrics",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/retire": {
+      "post": {
+        "description": "Stop monitoring a computer. Its credential stops working at once.",
+        "operationId": "retire_computer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire Computer",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/enrollment-tokens/{token_id}": {
+      "delete": {
+        "operationId": "revoke_enrollment_token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Enrollment Token",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/invitations": {
       "get": {
         "description": "Invitations that can still be accepted.",
@@ -2642,6 +4617,125 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/labs/{lab_id}/enrollment-tokens": {
+      "get": {
+        "description": "Tokens that still work. Their values are never shown again.",
+        "operationId": "list_enrollment_tokens",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lab_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lab Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EnrollmentToken"
+                  },
+                  "title": "Response List Enrollment Tokens",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Enrollment Tokens",
+        "tags": [
+          "computers"
+        ]
+      },
+      "post": {
+        "operationId": "create_enrollment_token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lab_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lab Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEnrollmentTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedEnrollmentToken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Enrollment Token",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/members": {
       "get": {
         "operationId": "list_members",
@@ -2812,6 +4906,203 @@
         "summary": "Set Roles",
         "tags": [
           "members"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/monitoring": {
+      "put": {
+        "description": "Turn all monitoring on or off. Data from a pause is never stored.",
+        "operationId": "set_monitoring",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonitoringRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Monitoring",
+        "tags": [
+          "monitoring"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/overview": {
+      "get": {
+        "description": "How many of the caller's computers are in each state.",
+        "operationId": "overview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HealthCount"
+                  },
+                  "title": "Response Overview",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "computers"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/process-monitoring": {
+      "get": {
+        "operationId": "get_process_monitoring",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessMonitoring"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Process Monitoring",
+        "tags": [
+          "monitoring"
+        ]
+      },
+      "put": {
+        "description": "Choose which catalog entries to monitor. Process names cannot be entered.",
+        "operationId": "set_process_monitoring",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessMonitoringRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessMonitoring"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Process Monitoring",
+        "tags": [
+          "monitoring"
         ]
       }
     },

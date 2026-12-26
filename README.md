@@ -2,7 +2,7 @@
 
 Monitors computers in college labs, diagnoses problems with AI, and runs approved maintenance actions.
 
-**Status:** Phase 1. People can sign in and manage organizations, labs and roles. Monitoring comes next. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+**Status:** Phase 2. Colleges can manage labs and people, monitor computers, and read diagnostic reports. Custom alerts come next. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Start
 
@@ -26,6 +26,32 @@ On Linux, the first command may need `python3`.
 Then create an account in the web app, turn on two-step verification under your name, and create an organization.
 
 After updating the code, run `python scripts/setup_env.py` again. It adds new settings to `.env` and never changes existing ones.
+
+## Monitor computers
+
+On the Computers page, create an enrollment token for a lab. Then either:
+
+**Simulate computers** with invented data, including typical faults:
+
+```sh
+uv run autopilot-simulator --count 6      # asks for the token
+```
+
+**Run the real agent on your own computer.** It collects only CPU, memory and drive use, plus any [system processes](docs/PROCESS_CATALOG.md) you selected in Settings.
+
+```sh
+uv run autopilot-agent show               # prints what could be sent, sends nothing
+uv run autopilot-agent --data-dir ../agent-data enroll --server http://127.0.0.1:8000
+uv run autopilot-agent --data-dir ../agent-data run
+```
+
+The first readings appear within about two minutes.
+
+**Install it as a service.** Run `sh apps/agent/packaging/build.sh`, copy `dist/agent` to the computer, then run `install.sh` (Linux with systemd) or `install.ps1` (Windows) as an administrator. Both need Python 3.12.4 or later, and Windows needs it installed for all users.
+
+> **Do not install it on real lab computers yet.** It is not code-signed (decision S5), students must first be told about monitoring (decision S7), and the Windows installer has not had a full test.
+
+If you copy disk images, enroll each computer *after* copying. With software that restores the disk at every restart, exclude the agent's data folder: `C:\ProgramData\AILabAutopilot` or `/var/lib/autopilot-agent`.
 
 ## Operator commands
 
@@ -80,7 +106,9 @@ Create a migration by adding a file to `apps/server/migrations/versions`, then a
 | `apps/server` | API, worker and database migrations |
 | `apps/mcp-server` | MCP server |
 | `apps/agent` | Monitoring agent for lab computers |
-| `packages/contracts` | Definitions shared by the agent and server |
+| `packages/contracts` | Messages between the agent and server |
+| `packages/process-catalog` | System processes that can be monitored |
+| `tools/agent-simulator` | Simulated computers for development and load tests |
 | `infra` | Docker and database setup |
 | `docs` | Architecture, contracts and plan |
 

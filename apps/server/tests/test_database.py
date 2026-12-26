@@ -122,10 +122,10 @@ async def test_worker_runs_handlers_and_records_failures(
     engine = engine_for("app_worker")
     seen: list[UUID] = []
 
-    async def succeed(job: jobs.Job) -> None:
+    async def succeed(_: AsyncEngine, job: jobs.Job) -> None:
         seen.append(job.id)
 
-    async def explode(job: jobs.Job) -> None:
+    async def explode(_: AsyncEngine, job: jobs.Job) -> None:
         raise ValueError("private detail")
 
     async def enqueue() -> UUID | None:

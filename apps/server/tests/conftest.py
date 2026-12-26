@@ -5,14 +5,16 @@ development data.
 """
 
 import asyncio
+import hashlib
 import os
 import subprocess
 import sys
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 import pyotp
@@ -20,6 +22,8 @@ import pytest
 from autopilot_server.api.main import create_app
 from autopilot_server.config import ApiSettings, Settings
 from autopilot_server.db.engine import create_engine
+from autopilot_server.db.jobs import Job
+from autopilot_server.worker import tasks
 from fastapi.testclient import TestClient
 from httpx import Response
 from pydantic import PostgresDsn, SecretStr
@@ -28,7 +32,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 SERVER_DIR = Path(__file__).parents[1]
 ENV_FILE = SERVER_DIR.parents[1] / ".env"
-TEST_DATABASE = "autopilot_test"
+# Set a different name to run parts of the suite at the same time.
+TEST_DATABASE = os.environ.get("AUTOPILOT_TEST_DATABASE", "autopilot_test")
 ORIGIN = "https://testserver"
 PASSWORD = "correct horse battery"  # noqa: S105 - test value
 
@@ -165,6 +170,60 @@ class Person:
         return self
 
 
+class Device:
+    """A lab computer's agent, seen from the server."""
+
+    def __init__(self, world: "World", token: str = "", name: str = "LAB-PC01") -> None:
+        self.http = TestClient(world.app, base_url=ORIGIN)
+        self.http.portal = world.portal
+        self.token = token
+        self.name = name
+        self.id = ""
+        self.fingerprint = "sha256:" + hashlib.sha256(uuid4().bytes).hexdigest()
+        self.http.headers["X-Agent-Fingerprint"] = self.fingerprint
+
+    def post(self, path: str, body: dict[str, Any]) -> Response:
+        return self.http.post(f"/agent/v1{path}", json={"protocol_version": 1, **body})
+
+    def enroll(self) -> Response:
+        response = self.post(
+            "/enroll",
+            {
+                "enrollment_token": self.token,
+                "fingerprint_hash": self.fingerprint,
+                "hostname": self.name,
+                "os_family": "windows",
+                "os_version": "Windows 11",
+                "agent_version": "0.1.0",
+            },
+        )
+        if response.status_code == 201:
+            self.id = response.json()["computer_id"]
+            self.http.headers["Authorization"] = f"Bearer {response.json()['credential']}"
+        return response
+
+    def heartbeat(self) -> Response:
+        return self.post("/heartbeat", {"agent_version": "0.1.0"})
+
+    def send(self, *ages: int, **readings: Any) -> Response:
+        """Send one sample for each age in minutes."""
+        now = datetime.now(UTC).replace(second=0, microsecond=0)
+        values = {"cpu_percent": 10, "memory_percent": 40, "volumes": [volume(50)]} | readings
+        samples = [{"ts": (now - timedelta(minutes=a)).isoformat(), **values} for a in ages]
+        return self.post("/metrics", {"samples": samples})
+
+    def processes(self, **states: str) -> Response:
+        readings = [
+            {"process_key": k, "state": v, "cpu_percent": 5, "memory_bytes": 1000}
+            for k, v in states.items()
+        ]
+        return self.post("/snapshot", {"system_processes": readings})
+
+
+def volume(used_percent: int, name: str = "system") -> dict[str, Any]:
+    return {"name": name, "total_bytes": 100_000, "free_bytes": 1000 * (100 - used_percent)}
+
+
 class College:
     """An organization with an administrator."""
 
@@ -181,6 +240,21 @@ class College:
         assert response.status_code == 201, response.text
         lab_id: str = response.json()["id"]
         return lab_id
+
+    def token(self, lab_id: str, max_uses: int = 1) -> str:
+        path = f"{self.path}/labs/{lab_id}/enrollment-tokens"
+        response = self.admin.post(path, {"max_uses": max_uses})
+        assert response.status_code == 201, response.text
+        token: str = response.json()["token"]
+        return token
+
+    def switch(self, enabled: bool) -> None:
+        body = {"enabled": enabled, "reason": "Examination week"}
+        assert self.admin.call("PUT", f"{self.path}/monitoring", body).status_code == 200
+
+    def watch(self, *keys: str) -> Response:
+        body = {"enabled": bool(keys), "process_keys": list(keys), "reason": "Slow mornings"}
+        return self.admin.call("PUT", f"{self.path}/process-monitoring", body)
 
     def add(self, person: Person, role: str, lab_id: str | None = None) -> Person:
         invitation = self.admin.post(
@@ -224,6 +298,28 @@ class World:
 
     def college(self, name: str = "North College") -> College:
         return College(self.person("Ada Admin").register().enable_mfa(), name)
+
+    def device(self, college: College, lab_id: str, name: str = "LAB-PC01") -> Device:
+        device = Device(self, college.token(lab_id), name)
+        assert device.enroll().status_code == 201
+        return device
+
+    def evaluate(self, college: College) -> None:
+        """Run the worker's health check with the worker's own database role."""
+
+        async def work() -> None:
+            settings = Settings(
+                app_env="test", database_url=PostgresDsn(database_url("app_worker"))
+            )
+            engine = create_engine(settings)
+            job = Job(uuid4(), "default", "health.evaluate", UUID(college.id), {}, 1, 1)
+            await tasks.evaluate_health(engine, job)
+            await engine.dispose()
+
+        asyncio.run(work())
+
+    def new_device(self, token: str, name: str = "LAB-PC01") -> Device:
+        return Device(self, token, name)
 
     def support(self) -> Person:
         person = self.person("Sky Support").register().enable_mfa()

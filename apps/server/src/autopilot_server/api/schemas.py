@@ -3,6 +3,7 @@ from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 from zoneinfo import available_timezones
 
+from autopilot_process_catalog import CATALOG
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -317,3 +318,180 @@ class OrgSupportGrant(SupportGrant):
 
 class MySupportGrant(SupportGrant):
     organization_slug: str
+
+
+# --- Monitoring settings ---
+
+ChangeReason = Annotated[str, text_field(3, 500)]
+
+
+class MonitoringRequest(Request):
+    enabled: bool
+    reason: ChangeReason
+
+
+class MonitoringState(BaseModel):
+    enabled: bool
+
+
+def _catalog_key(value: str) -> str:
+    if value not in CATALOG:
+        raise ValueError("not in the process catalog")
+    return value
+
+
+class ProcessMonitoringRequest(Request):
+    enabled: bool
+    process_keys: Annotated[
+        list[Annotated[str, AfterValidator(_catalog_key)]], Field(max_length=50)
+    ]
+    reason: ChangeReason
+
+    @model_validator(mode="after")
+    def something_selected(self) -> Self:
+        if self.enabled and not self.process_keys:
+            raise ValueError("select at least one process")
+        return self
+
+
+class CatalogEntry(BaseModel):
+    key: str
+    title: str
+    purpose: str
+    reports_usage: bool
+
+
+class ProcessMonitoring(BaseModel):
+    enabled: bool
+    process_keys: list[str]
+    catalog: list[CatalogEntry]
+
+
+# --- Computers ---
+
+# "waiting" means there is not enough recent data to judge.
+Health = Literal["healthy", "warning", "critical", "offline", "waiting", "monitoring_off"]
+Period = Literal["24h", "7d", "30d", "90d"]
+
+
+class CreateEnrollmentTokenRequest(Request):
+    max_uses: Annotated[int, Field(ge=1, le=500)] = 1
+    valid_hours: Annotated[int, Field(ge=1, le=168)] = 24
+
+
+class EnrollmentToken(BaseModel):
+    id: UUID
+    lab_id: UUID
+    max_uses: int
+    used_count: int
+    expires_at: datetime
+    created_at: datetime
+
+
+class CreatedEnrollmentToken(EnrollmentToken):
+    # Returned once. Only a hash is stored.
+    token: str
+
+
+class HealthCount(BaseModel):
+    health: Health
+    count: int
+
+
+class LatestMetrics(BaseModel):
+    ts: datetime
+    cpu_percent: float | None
+    memory_percent: float | None
+    disk_max_percent: float | None
+
+
+class Computer(BaseModel):
+    id: UUID
+    lab_id: UUID
+    lab_name: str
+    name: str
+    hostname: str
+    display_name: str | None
+    os_family: Literal["windows", "linux"]
+    os_version: str
+    agent_version: str
+    health: Health
+    last_seen_at: datetime
+    boot_time: datetime | None
+    created_at: datetime
+    latest: LatestMetrics | None
+    can_manage: bool
+
+
+class Finding(BaseModel):
+    kind: str
+    title: str
+    severity: Literal["warning", "critical"]
+    value: float | None
+    explanation: str
+    steps: list[str]
+    opened_at: datetime
+    resolved_at: datetime | None
+
+
+class VolumeUsage(BaseModel):
+    name: str
+    total_bytes: int
+    free_bytes: int
+
+
+class ProcessStatus(BaseModel):
+    process_key: str
+    title: str
+    state: Literal["running", "stopped", "disabled", "not_installed"]
+    cpu_percent: float | None = None
+    memory_bytes: int | None = None
+
+
+class ComputerDetail(Computer):
+    cpu_cores: int | None
+    memory_bytes: int | None
+    drives: list[VolumeUsage]
+    processes: list[ProcessStatus]
+    # Null when process monitoring is off or nothing has arrived yet.
+    processes_at: datetime | None
+    findings: list[Finding]
+
+
+class UpdateComputerRequest(Request):
+    # An empty name goes back to the computer's own name. Null leaves it unchanged.
+    display_name: Annotated[str, text_field(0, 100)] | None = None
+    lab_id: UUID | None = None
+
+
+class MetricPoint(BaseModel):
+    at: datetime
+    cpu: float | None
+    memory: float | None
+    disk: float | None
+
+
+class MetricSeries(BaseModel):
+    start: datetime
+    end: datetime
+    step_seconds: int
+    points: list[MetricPoint]
+
+
+class MetricSummary(BaseModel):
+    title: str
+    average: float
+    p95: float
+    highest: float
+
+
+class DiagnosticReport(BaseModel):
+    generated_at: datetime
+    period_hours: int
+    computer: ComputerDetail
+    summary: str
+    findings: list[Finding]
+    recent_findings: list[Finding]
+    metrics: list[MetricSummary]
+    coverage_percent: int
+    limitations: list[str]

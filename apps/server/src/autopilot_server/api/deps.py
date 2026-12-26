@@ -1,7 +1,7 @@
 """Authentication and authorization shared by all routes.
 
 Every route must depend on exactly one of: public_route, CurrentSession,
-PendingSession or RequireOrg. A test enforces this.
+PendingSession, CurrentAgent or RequireOrg. A test enforces this.
 """
 
 import hmac

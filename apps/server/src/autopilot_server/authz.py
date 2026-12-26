@@ -20,17 +20,19 @@ class Permission(StrEnum):
     LABS_UPDATE = "labs:update"
     LABS_CREATE = "labs:create"
     LABS_ARCHIVE = "labs:archive"
+    COMPUTERS_READ = "computers:read"
+    COMPUTERS_MANAGE = "computers:manage"
 
 
 # From least to most powerful.
 ROLE_ORDER = (Role.VIEWER, Role.TECHNICIAN, Role.LAB_ADMIN, Role.ORG_ADMIN)
 
-_VIEWER = frozenset({Permission.ORG_READ, Permission.LABS_READ})
+_VIEWER = frozenset({Permission.ORG_READ, Permission.LABS_READ, Permission.COMPUTERS_READ})
 PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.VIEWER: _VIEWER,
     # Technicians gain alert and diagnosis permissions with those features.
     Role.TECHNICIAN: _VIEWER,
-    Role.LAB_ADMIN: _VIEWER | {Permission.LABS_UPDATE},
+    Role.LAB_ADMIN: _VIEWER | {Permission.LABS_UPDATE, Permission.COMPUTERS_MANAGE},
     Role.ORG_ADMIN: frozenset(Permission),
 }
 # Approved support staff can look, but never change anything.

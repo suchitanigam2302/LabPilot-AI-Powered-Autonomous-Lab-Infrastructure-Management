@@ -5,6 +5,7 @@ description = "Read-only monitoring agent for lab computers"
 requires-python = ">=3.12"
 dependencies = [
   "autopilot-contracts",
+  "autopilot-process-catalog",
   "psutil>=7.2,<8",
 ]
 
@@ -13,6 +14,7 @@ autopilot-agent = "autopilot_agent.cli:main"
 
 [tool.uv.sources]
 autopilot-contracts = { workspace = true }
+autopilot-process-catalog = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

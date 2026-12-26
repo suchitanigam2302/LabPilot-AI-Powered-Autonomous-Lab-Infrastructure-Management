@@ -8,6 +8,7 @@ dependencies = [
   "argon2-cffi>=25.1,<26",
   "asyncpg>=0.32,<0.33",
   "autopilot-contracts",
+  "autopilot-process-catalog",
   "cryptography>=51,<52",
   "email-validator>=2.4,<3",
   "fastapi>=0.168,<0.169",
@@ -21,6 +22,7 @@ dependencies = [
 
 [tool.uv.sources]
 autopilot-contracts = { workspace = true }
+autopilot-process-catalog = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

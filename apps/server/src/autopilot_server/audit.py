@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 @dataclass(frozen=True)
 class Actor:
-    type: Literal["user", "support", "system"]
+    type: Literal["user", "support", "agent", "system"]
     id: UUID | None = None
     role: str | None = None
     request_id: str | None = None

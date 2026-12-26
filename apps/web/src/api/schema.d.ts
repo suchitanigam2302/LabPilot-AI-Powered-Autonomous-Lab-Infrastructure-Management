@@ -4,6 +4,80 @@
  */
 
 export interface paths {
+    "/agent/v1/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enroll
+         * @description Exchange an enrollment token for a credential that belongs to one computer.
+         */
+        post: operations["enroll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heartbeat
+         * @description Report that the computer is on, and receive the current settings.
+         */
+        post: operations["heartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Metrics */
+        post: operations["metrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Snapshot */
+        post: operations["snapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -346,6 +420,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/computers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Computers */
+        get: operations["list_computers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/computers/{computer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Computer */
+        get: operations["get_computer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Computer
+         * @description Rename a computer or move it to another lab.
+         */
+        patch: operations["update_computer"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/diagnostic-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diagnostic Report
+         * @description Explain a computer's condition from fixed rules. No AI is involved.
+         */
+        get: operations["diagnostic_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Metrics
+         * @description Averages over time. Gaps are left out rather than filled.
+         */
+        get: operations["get_metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Computer
+         * @description Stop monitoring a computer. Its credential stops working at once.
+         */
+        post: operations["retire_computer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/enrollment-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Enrollment Token */
+        delete: operations["revoke_enrollment_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/invitations": {
         parameters: {
             query?: never;
@@ -427,6 +616,27 @@ export interface paths {
         patch: operations["update_lab"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/labs/{lab_id}/enrollment-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Enrollment Tokens
+         * @description Tokens that still work. Their values are never shown again.
+         */
+        get: operations["list_enrollment_tokens"];
+        put?: never;
+        /** Create Enrollment Token */
+        post: operations["create_enrollment_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/members": {
         parameters: {
             query?: never;
@@ -460,6 +670,67 @@ export interface paths {
         post?: never;
         /** Remove Member */
         delete: operations["remove_member"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Monitoring
+         * @description Turn all monitoring on or off. Data from a pause is never stored.
+         */
+        put: operations["set_monitoring"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description How many of the caller's computers are in each state.
+         */
+        get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/process-monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Process Monitoring */
+        get: operations["get_process_monitoring"];
+        /**
+         * Set Process Monitoring
+         * @description Choose which catalog entries to monitor. Process names cannot be entered.
+         */
+        put: operations["set_process_monitoring"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -616,6 +887,24 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** AgentConfig */
+        AgentConfig: {
+            /**
+             * Heartbeat Seconds
+             * @default 30
+             */
+            heartbeat_seconds: number;
+            /**
+             * Process Keys
+             * @default []
+             */
+            process_keys: string[];
+            /**
+             * Snapshot Seconds
+             * @default 300
+             */
+            snapshot_seconds: number;
+        };
         /** ApproveSupportRequest */
         ApproveSupportRequest: {
             /** Minutes */
@@ -651,6 +940,17 @@ export interface components {
             /** Target Type */
             target_type: string | null;
         };
+        /** CatalogEntry */
+        CatalogEntry: {
+            /** Key */
+            key: string;
+            /** Purpose */
+            purpose: string;
+            /** Reports Usage */
+            reports_usage: boolean;
+            /** Title */
+            title: string;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /**
@@ -663,6 +963,131 @@ export interface components {
              * Format: password
              */
             new_password: string;
+        };
+        /** Computer */
+        Computer: {
+            /** Agent Version */
+            agent_version: string;
+            /** Boot Time */
+            boot_time: string | null;
+            /** Can Manage */
+            can_manage: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string | null;
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            /** Hostname */
+            hostname: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            latest: components["schemas"]["LatestMetrics"] | null;
+            /** Name */
+            name: string;
+            /**
+             * Os Family
+             * @enum {string}
+             */
+            os_family: "windows" | "linux";
+            /** Os Version */
+            os_version: string;
+        };
+        /** ComputerDetail */
+        ComputerDetail: {
+            /** Agent Version */
+            agent_version: string;
+            /** Boot Time */
+            boot_time: string | null;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Cpu Cores */
+            cpu_cores: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Drives */
+            drives: components["schemas"]["VolumeUsage"][];
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            /** Hostname */
+            hostname: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            latest: components["schemas"]["LatestMetrics"] | null;
+            /** Memory Bytes */
+            memory_bytes: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Os Family
+             * @enum {string}
+             */
+            os_family: "windows" | "linux";
+            /** Os Version */
+            os_version: string;
+            /** Processes */
+            processes: components["schemas"]["ProcessStatus"][];
+            /** Processes At */
+            processes_at: string | null;
+        };
+        /** CreateEnrollmentTokenRequest */
+        CreateEnrollmentTokenRequest: {
+            /**
+             * Max Uses
+             * @default 1
+             */
+            max_uses: number;
+            /**
+             * Valid Hours
+             * @default 24
+             */
+            valid_hours: number;
         };
         /** CreateLabRequest */
         CreateLabRequest: {
@@ -688,6 +1113,35 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CreatedEnrollmentToken */
+        CreatedEnrollmentToken: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Max Uses */
+            max_uses: number;
+            /** Token */
+            token: string;
+            /** Used Count */
+            used_count: number;
+        };
         /** CreatedInvitation */
         CreatedInvitation: {
             /** Email */
@@ -708,10 +1162,164 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** DiagnosticReport */
+        DiagnosticReport: {
+            computer: components["schemas"]["ComputerDetail"];
+            /** Coverage Percent */
+            coverage_percent: number;
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Limitations */
+            limitations: string[];
+            /** Metrics */
+            metrics: components["schemas"]["MetricSummary"][];
+            /** Period Hours */
+            period_hours: number;
+            /** Recent Findings */
+            recent_findings: components["schemas"]["Finding"][];
+            /** Summary */
+            summary: string;
+        };
+        /** EnrollRequest */
+        EnrollRequest: {
+            /** Agent Version */
+            agent_version: string;
+            /** Enrollment Token */
+            enrollment_token: string;
+            /** Fingerprint Hash */
+            fingerprint_hash: string;
+            /** Hostname */
+            hostname: string;
+            /**
+             * Os Family
+             * @enum {string}
+             */
+            os_family: "windows" | "linux";
+            /** Os Version */
+            os_version: string;
+            /**
+             * Protocol Version
+             * @default 1
+             */
+            protocol_version: number;
+        };
+        /** EnrollResponse */
+        EnrollResponse: {
+            /** Computer Id */
+            computer_id: string;
+            /** Credential */
+            credential: string;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+        };
+        /** EnrollmentToken */
+        EnrollmentToken: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Max Uses */
+            max_uses: number;
+            /** Used Count */
+            used_count: number;
+        };
+        /** Finding */
+        Finding: {
+            /** Explanation */
+            explanation: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Resolved At */
+            resolved_at: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "critical";
+            /** Steps */
+            steps: string[];
+            /** Title */
+            title: string;
+            /** Value */
+            value: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HealthCount */
+        HealthCount: {
+            /** Count */
+            count: number;
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+        };
+        /** HeartbeatRequest */
+        HeartbeatRequest: {
+            /** Agent Version */
+            agent_version: string;
+            /** Boot Time */
+            boot_time?: string | null;
+            /**
+             * Protocol Version
+             * @default 1
+             */
+            protocol_version: number;
+        };
+        /** HeartbeatResponse */
+        HeartbeatResponse: {
+            config: components["schemas"]["AgentConfig"];
+            /** Monitoring Enabled */
+            monitoring_enabled: boolean;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+        };
+        /** Inventory */
+        Inventory: {
+            /** Cpu Cores */
+            cpu_cores?: number | null;
+            /** Hostname */
+            hostname: string;
+            /** Memory Bytes */
+            memory_bytes?: number | null;
+            /** Os Version */
+            os_version: string;
         };
         /** Invitation */
         Invitation: {
@@ -777,6 +1385,20 @@ export interface components {
             /** Timezone */
             timezone: string;
         };
+        /** LatestMetrics */
+        LatestMetrics: {
+            /** Cpu Percent */
+            cpu_percent: number | null;
+            /** Disk Max Percent */
+            disk_max_percent: number | null;
+            /** Memory Percent */
+            memory_percent: number | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -834,6 +1456,69 @@ export interface components {
              */
             user_id: string;
         };
+        /** MetricPoint */
+        MetricPoint: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Cpu */
+            cpu: number | null;
+            /** Disk */
+            disk: number | null;
+            /** Memory */
+            memory: number | null;
+        };
+        /** MetricSeries */
+        MetricSeries: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Points */
+            points: components["schemas"]["MetricPoint"][];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Step Seconds */
+            step_seconds: number;
+        };
+        /** MetricSummary */
+        MetricSummary: {
+            /** Average */
+            average: number;
+            /** Highest */
+            highest: number;
+            /** P95 */
+            p95: number;
+            /** Title */
+            title: string;
+        };
+        /** MetricsRequest */
+        MetricsRequest: {
+            /**
+             * Protocol Version
+             * @default 1
+             */
+            protocol_version: number;
+            /** Samples */
+            samples: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** MetricsResponse */
+        MetricsResponse: {
+            /** Accepted */
+            accepted: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Rejected */
+            rejected: number;
+        };
         /** MfaSetupResponse */
         MfaSetupResponse: {
             /** Otpauth Uri */
@@ -847,6 +1532,18 @@ export interface components {
             code?: string | null;
             /** Recovery Code */
             recovery_code?: string | null;
+        };
+        /** MonitoringRequest */
+        MonitoringRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /** MonitoringState */
+        MonitoringState: {
+            /** Enabled */
+            enabled: boolean;
         };
         /** MyOrganization */
         MyOrganization: {
@@ -963,6 +1660,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[Computer] */
+        Page_Computer_: {
+            /** Items */
+            items: components["schemas"]["Computer"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[Invitation] */
         Page_Invitation_: {
             /** Items */
@@ -998,6 +1702,54 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** ProcessMonitoring */
+        ProcessMonitoring: {
+            /** Catalog */
+            catalog: components["schemas"]["CatalogEntry"][];
+            /** Enabled */
+            enabled: boolean;
+            /** Process Keys */
+            process_keys: string[];
+        };
+        /** ProcessMonitoringRequest */
+        ProcessMonitoringRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Process Keys */
+            process_keys: string[];
+            /** Reason */
+            reason: string;
+        };
+        /** ProcessReading */
+        ProcessReading: {
+            /** Cpu Percent */
+            cpu_percent?: number | null;
+            /** Memory Bytes */
+            memory_bytes?: number | null;
+            /** Process Key */
+            process_key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "stopped" | "disabled" | "not_installed";
+        };
+        /** ProcessStatus */
+        ProcessStatus: {
+            /** Cpu Percent */
+            cpu_percent?: number | null;
+            /** Memory Bytes */
+            memory_bytes?: number | null;
+            /** Process Key */
+            process_key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "stopped" | "disabled" | "not_installed";
+            /** Title */
+            title: string;
         };
         /** RecoveryCodesResponse */
         RecoveryCodesResponse: {
@@ -1065,6 +1817,17 @@ export interface components {
             /** Roles */
             roles: components["schemas"]["RoleRequest"][];
         };
+        /** SnapshotRequest */
+        SnapshotRequest: {
+            inventory?: components["schemas"]["Inventory"] | null;
+            /**
+             * Protocol Version
+             * @default 1
+             */
+            protocol_version: number;
+            /** System Processes */
+            system_processes?: components["schemas"]["ProcessReading"][] | null;
+        };
         /** SupportRequest */
         SupportRequest: {
             /** Minutes */
@@ -1078,6 +1841,13 @@ export interface components {
         TotpRequest: {
             /** Code */
             code: string;
+        };
+        /** UpdateComputerRequest */
+        UpdateComputerRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Lab Id */
+            lab_id?: string | null;
         };
         /** UpdateLabRequest */
         UpdateLabRequest: {
@@ -1110,6 +1880,15 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VolumeUsage */
+        VolumeUsage: {
+            /** Free Bytes */
+            free_bytes: number;
+            /** Name */
+            name: string;
+            /** Total Bytes */
+            total_bytes: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -1119,6 +1898,140 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    enroll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    heartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeartbeatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeartbeatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetricsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1677,6 +2590,237 @@ export interface operations {
             };
         };
     };
+    list_computers: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                lab_id?: string | null;
+                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off") | null;
+                q?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Computer_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_computer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_computer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateComputerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    diagnostic_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_metrics: {
+        parameters: {
+            query?: {
+                period?: "24h" | "7d" | "30d" | "90d";
+            };
+            header?: never;
+            path: {
+                computer_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricSeries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_computer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_enrollment_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_invitations: {
         parameters: {
             query?: {
@@ -1943,6 +3087,74 @@ export interface operations {
             };
         };
     };
+    list_enrollment_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentToken"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_enrollment_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEnrollmentTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedEnrollmentToken"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_members: {
         parameters: {
             query?: {
@@ -2029,6 +3241,138 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonitoringRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthCount"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_process_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessMonitoring"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_process_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcessMonitoringRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessMonitoring"];
+                };
             };
             /** @description Validation Error */
             422: {

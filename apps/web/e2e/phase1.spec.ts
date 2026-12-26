@@ -1,47 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { createHmac, randomUUID } from 'node:crypto'
-import { expect, test, type Browser, type Page } from '@playwright/test'
-
-const PASSWORD = 'correct horse battery'
-
-/** RFC 6238 code, as an authenticator app would show it. */
-function totp(secret: string): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-  const bits = [...secret].map((c) => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('')
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)))
-  const counter = Buffer.alloc(8)
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
-  const hash = createHmac('sha1', key).update(counter).digest()
-  const offset = (hash.at(-1) ?? 0) & 15
-  return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0')
-}
-
-async function newPerson(browser: Browser, name: string) {
-  const page = await (await browser.newContext()).newPage()
-  return { page, name, email: `${randomUUID().slice(0, 8)}@example.com` }
-}
-
-async function register({ page, name, email }: Awaited<ReturnType<typeof newPerson>>) {
-  await page.goto('/register')
-  await page.getByLabel('Name').fill(name)
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByRole('heading', { name: 'Organizations' })).toBeVisible()
-}
-
-async function turnOnMfa(page: Page): Promise<string[]> {
-  await page.goto('/account')
-  await page.getByRole('button', { name: 'Set up' }).click()
-  await expect(page.getByRole('img', { name: 'Setup code' })).toBeVisible()
-  await page.getByLabel('Code', { exact: true }).fill(totp(await page.getByTestId('mfa-secret').innerText()))
-  await page.getByRole('button', { name: 'Turn on' }).click()
-  const items = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem')
-  await expect(items).toHaveCount(10)
-  const codes = await items.allInnerTexts()
-  await page.getByRole('button', { name: 'I saved them' }).click()
-  return codes
-}
+import { randomUUID } from 'node:crypto'
+import { expect, test } from '@playwright/test'
+import { PASSWORD, newPerson, register, turnOnMfa } from './people'
 
 test('a college is set up, staffed and helped by support', async ({ browser }) => {
   const admin = await newPerson(browser, 'Ada Admin')

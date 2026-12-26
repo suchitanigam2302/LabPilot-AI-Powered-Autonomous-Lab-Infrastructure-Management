@@ -89,7 +89,7 @@ Common rules:
 | `get_computer` | `computer_id` | OS family and major version, hardware sizes, presence, uptime, capabilities, latest metrics | `computers:read` |
 | `get_metrics` | `computer_id`, `metrics[]`, `window` (`1h`, `6h`, `24h`, `7d`, `30d`) | Per metric: min, average, 95th percentile, max, latest, trend and share of time above the alert threshold; **no raw samples** | `metrics:read` |
 | `list_system_processes` | `computer_id` | Selected catalog keys with state, CPU and memory; listed only when process monitoring is on | `computers:read` |
-| `list_services` | `computer_id` | Watched services and their states | `computers:read` |
+| `list_services` | `computer_id` | Selected catalog services and their states | `computers:read` |
 | `list_alerts` | `computer_id`, `status` (optional), `limit` ≤ 20 | Alerts, newest first | `alerts:read` |
 | `compare_with_lab` | `computer_id`, `metric`, `window` | This computer against the lab median and 90th percentile; refused if fewer than 5 computers contribute | `metrics:read` |
 | `list_available_actions` | `computer_id` | Actions that are enabled, supported on this OS and installed, with parameter schemas and risk | `actions:read` |

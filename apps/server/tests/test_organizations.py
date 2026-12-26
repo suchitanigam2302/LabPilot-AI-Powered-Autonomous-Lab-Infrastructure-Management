@@ -65,6 +65,23 @@ MATRIX: list[tuple[str, str, Any, tuple[int, int, int, int]]] = [
     ("POST", "/labs", {"name": "New", "timezone": "UTC"}, (403, 403, 403, 201)),
     ("GET", "/labs/{lab}", None, (200, 200, 200, 200)),
     ("PATCH", "/labs/{lab}", {"location": "Floor 2"}, (403, 403, 200, 200)),
+    ("GET", "/overview", None, (200, 200, 200, 200)),
+    ("GET", "/computers", None, (200, 200, 200, 200)),
+    ("GET", "/computers/{pc}", None, (200, 200, 200, 200)),
+    ("GET", "/computers/{pc}/metrics", None, (200, 200, 200, 200)),
+    ("GET", "/computers/{pc}/diagnostic-report", None, (200, 200, 200, 200)),
+    ("PATCH", "/computers/{pc}", {"display_name": "Front desk"}, (403, 403, 200, 200)),
+    ("GET", "/labs/{lab}/enrollment-tokens", None, (403, 403, 200, 200)),
+    ("POST", "/labs/{lab}/enrollment-tokens", {}, (403, 403, 201, 201)),
+    ("PUT", "/monitoring", {"enabled": True, "reason": "Test"}, (403, 403, 403, 200)),
+    ("GET", "/process-monitoring", None, (403, 403, 403, 200)),
+    (
+        "PUT",
+        "/process-monitoring",
+        {"enabled": True, "process_keys": ["os_update"], "reason": "Test"},
+        (403, 403, 403, 200),
+    ),
+    ("POST", "/computers/{pc}/retire", None, (403, 403, 204, 404)),
     ("DELETE", "/labs/{lab}", None, (403, 403, 403, 204)),
 ]
 
@@ -78,8 +95,9 @@ def test_role_matrix(world: Any) -> None:
         college.admin,
     ]
     lab = college.add_lab("Lab A")
+    computer = world.device(college, lab).id
     for method, path, body, expected in MATRIX:
-        target = college.path + path.replace("{lab}", lab)
+        target = college.path + path.replace("{lab}", lab).replace("{pc}", computer)
         actual = tuple(person.call(method, target, body).status_code for person in people)
         assert actual == expected, (method, path)
 

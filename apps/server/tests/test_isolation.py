@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from autopilot_server import audit
+from autopilot_server.api.agent import current_agent
 from autopilot_server.api.deps import (
     RequireOrg,
     current_session,
@@ -49,6 +50,9 @@ def test_every_route_declares_how_it_is_protected(world: Any) -> None:
             assert any(isinstance(call, RequireOrg) for call in found), context.path
         else:
             guards = {public_route, current_session, pending_session}
+            if (context.path or "").startswith("/agent/"):
+                guards = {public_route, current_agent}
+                assert (context.path == "/agent/v1/enroll") == (public_route in found)
             assert guards & {c for c in found if not isinstance(c, RequireOrg)}, context.path
     assert checked > 25
 
@@ -56,11 +60,13 @@ def test_every_route_declares_how_it_is_protected(world: Any) -> None:
 def test_no_organization_route_is_reachable_from_another_organization(world: Any) -> None:
     mine, theirs = world.college("Mine"), world.college("Theirs")
     lab = theirs.add_lab("Secret lab")
+    computer = world.device(theirs, lab, "Secret PC").id
     routes = org_routes(world.app)
     assert len(routes) > 15
     for method, path in routes:
         target = path.removeprefix("/api/v1").replace("{org_id}", theirs.id)
         target = target.replace("{lab_id}", lab).replace("{user_id}", theirs.admin.id)
+        target = target.replace("{computer_id}", computer).replace("{token_id}", str(uuid4()))
         target = target.replace("{invitation_id}", str(uuid4())).replace("{grant_id}", str(uuid4()))
         response = mine.admin.call(method, target, {} if method != "GET" else None)
         # A missing organization gives the same answer, so nothing is revealed.
@@ -81,22 +87,26 @@ def test_ids_from_another_organization_do_not_work_in_your_own(world: Any) -> No
     assert admin.call("PUT", outsider, {"roles": [{"role": "viewer"}]}).status_code == 404
 
 
-async def tenant_tables(engine: AsyncEngine) -> dict[str, tuple[bool, bool]]:
+async def tenant_tables(
+    engine: AsyncEngine, partitions: bool = False
+) -> dict[str, tuple[bool, bool]]:
     async with engine.connect() as conn:
         rows = await conn.execute(
             text(
                 """
                 SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
                 FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id'
-                WHERE c.relkind IN ('r', 'p') AND c.relnamespace = 'public'::regnamespace
+                WHERE c.relkind IN ('r', 'p') AND (:partitions OR NOT c.relispartition)
+                    AND c.relnamespace = 'public'::regnamespace
                 """
-            )
+            ),
+            {"partitions": partitions},
         )
         return {name: (enabled, forced) for name, enabled, forced in rows}
 
 
 async def test_every_tenant_table_forces_row_level_security(engine_for: EngineFor) -> None:
-    tables = await tenant_tables(engine_for("app_api"))
+    tables = await tenant_tables(engine_for("app_api"), partitions=True)
     # The queue holds only IDs and is read before the organization is known.
     tables.pop("jobs")
     assert len(tables) >= 5
@@ -107,8 +117,8 @@ async def test_queries_without_any_filter_stay_inside_the_organization(
     world: Any, engine_for: EngineFor
 ) -> None:
     mine, theirs = world.college("Mine"), world.college("Theirs")
-    mine.add_lab("A")
-    theirs.add_lab("B")
+    for college, lab in ((mine, "A"), (theirs, "B")):
+        assert world.device(college, college.add_lab(lab)).send(1, 2).status_code == 202
     engine = engine_for("app_api")
     tables = [t for t in await tenant_tables(engine) if t != "jobs"]
     async with engine.begin() as conn:
@@ -183,6 +193,12 @@ async def test_the_database_refuses_writes_into_another_organization(
         "UPDATE users SET status = 'active'",
         "UPDATE organizations SET status = 'active'",
         "DELETE FROM organizations",
+        "UPDATE metric_samples SET cpu_percent = 0",
+        "DELETE FROM metric_samples",
+        "INSERT INTO health_findings DEFAULT VALUES",
+        "UPDATE computers SET org_id = org_id",
+        "UPDATE computers SET fingerprint_hash = 'x'",
+        "SELECT maintain_metric_partitions()",
     ],
 )
 async def test_the_api_login_cannot(world: Any, engine_for: EngineFor, statement: str) -> None:
@@ -192,7 +208,9 @@ async def test_the_api_login_cannot(world: Any, engine_for: EngineFor, statement
 
 
 @pytest.mark.parametrize("role", ["app_worker", "app_dispatcher"])
-@pytest.mark.parametrize("table", ["users", "sessions", "user_mfa", "invitations"])
+@pytest.mark.parametrize(
+    "table", ["users", "sessions", "invitations", "agent_credentials", "enrollment_tokens"]
+)
 async def test_background_processes_cannot_read_accounts(
     engine_for: EngineFor, role: str, table: str
 ) -> None:

@@ -14,7 +14,9 @@ members = [
     "autopilot-agent",
     "autopilot-contracts",
     "autopilot-mcp",
+    "autopilot-process-catalog",
     "autopilot-server",
+    "autopilot-simulator",
 ]
 
 [[package]]
@@ -287,12 +289,14 @@ version = "0.1.0"
 source = { editable = "apps/agent" }
 dependencies = [
     { name = "autopilot-contracts" },
+    { name = "autopilot-process-catalog" },
     { name = "psutil" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "autopilot-contracts", editable = "packages/contracts" },
+    { name = "autopilot-process-catalog", editable = "packages/process-catalog" },
     { name = "psutil", specifier = ">=7.2,<8" },
 ]
 
@@ -325,6 +329,11 @@ requires-dist = [
 ]
 
 [[package]]
+name = "autopilot-process-catalog"
+version = "0.1.0"
+source = { editable = "packages/process-catalog" }
+
+[[package]]
 name = "autopilot-server"
 version = "0.1.0"
 source = { editable = "apps/server" }
@@ -333,6 +342,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "asyncpg" },
     { name = "autopilot-contracts" },
+    { name = "autopilot-process-catalog" },
     { name = "cryptography" },
     { name = "email-validator" },
     { name = "fastapi" },
@@ -350,6 +360,7 @@ requires-dist = [
     { name = "argon2-cffi", specifier = ">=25.1,<26" },
     { name = "asyncpg", specifier = ">=0.32,<0.33" },
     { name = "autopilot-contracts", editable = "packages/contracts" },
+    { name = "autopilot-process-catalog", editable = "packages/process-catalog" },
     { name = "cryptography", specifier = ">=51,<52" },
     { name = "email-validator", specifier = ">=2.4,<3" },
     { name = "fastapi", specifier = ">=0.168,<0.169" },
@@ -359,6 +370,21 @@ requires-dist = [
     { name = "structlog", specifier = ">=26.1,<27" },
     { name = "tzdata", specifier = ">=2026.6" },
     { name = "uvicorn", specifier = ">=0.58,<0.59" },
+]
+
+[[package]]
+name = "autopilot-simulator"
+version = "0.1.0"
+source = { editable = "tools/agent-simulator" }
+dependencies = [
+    { name = "autopilot-contracts" },
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "autopilot-contracts", editable = "packages/contracts" },
+    { name = "httpx", specifier = ">=0.29,<1" },
 ]
 
 [[package]]

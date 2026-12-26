@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Implementation Plan
 
-The core decisions are finalized (section 6.1). **Phases 0 and 1 are implemented. Phase 2 is next; its process collector needs decision S8.** Each open security decision in section 6.2 blocks the phase shown there.
+The core decisions are finalized (section 6.1). **Phases 0, 1 and 2 are implemented. Phase 3 is next.** Each open security decision in section 6.2 blocks the phase shown there.
 Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## 1. Approach
@@ -80,6 +80,20 @@ Within phases, these come first because several components rely on them:
 - Simulator with fault scenarios
 - Partitioning, rollups, retention
 - Fleet, lab and computer dashboards
+
+**Built beyond the first plan:** fixed-rule health findings and diagnostic reports, so problems are visible before Phase 3. **Moved out:** credential rotation; until then, retire the computer and enroll it again.
+
+**Status on 2026-12-26**
+
+| Criterion | Result |
+|---|---|
+| 72-hour run, under 1% CPU and 100 MB | **Open.** Short runs only: about 30 MB and well under 1% CPU on Windows 11, 22 MB on Ubuntu 24.04 |
+| 6-hour outage without loss or duplicates | Passed with a simulated clock |
+| Cloned identity detected | Passed |
+| Off switch | Passed; a real agent stopped after 19 s |
+| No process data by default, catalog keys only when on | Passed |
+| 1,000 computers, p95 ingest under 300 ms | Passed for 90 s on a laptop: p95 41 ms. A longer run is still needed |
+| Windows installer | **Open.** Checked for syntax only, because installing needs an administrator. The Linux installer was tested with systemd |
 
 **Exit criteria**
 - The real agent runs for 72 hours on Windows 11 and Ubuntu without a memory leak, using under 1% average CPU and 100 MB of memory.
@@ -255,11 +269,12 @@ Also approved on 2026-12-26:
 - **AI diagnosis is off for every new organization** until an administrator turns it on.
 - **Two-step verification is mandatory for organization administrators** (was S1). It is optional for lab administrators, although it remains recommended.
 - **Support staff have no access by default** (was S2). A college can approve time-limited, read-only access, and every use is audited.
+- **The process catalog has four entries** (was S8), chosen as described in [PROCESS_CATALOG.md](PROCESS_CATALOG.md).
 - **Technicians choose a predefined symptom.** They may add a description, which is sanitized before AI processing.
 
 ### 6.2 Open security decisions
 
-S1 and S2 are settled. See section 6.1.
+S1, S2 and S8 are settled. See section 6.1.
 
 | # | Decision | Recommendation | Needed before |
 |---|---|---|---|
@@ -268,7 +283,6 @@ S1 and S2 are settled. See section 6.1.
 | **S5** | Who owns the code-signing certificate, and how are agents updated? | A company-owned certificate with restricted release access. Updates go through each college's own tools at first, with no self-update | First agent on a real lab computer |
 | **S6** | Which cloud provider and region, how long are backups kept, and how is a departing college's data deleted? | One region that suits the first colleges, 30-day backups, 30-day recovery period, then deletion | First real college data |
 | **S7** | What is the legal basis for monitoring, how are students told, and may anyone under 18 use the platform? | Staff-only access, a visible notice in each lab, a data-processing agreement per college, and legal review | First real college data |
-| **S8** | Are the five system processes in the initial catalog acceptable? | Yes, after privacy review; add more only with a documented need | Process collector in Phase 2 |
 
 **S3 and S7 matter most,** because they could change what the product is allowed to do rather than only how it is built.
 
@@ -299,6 +313,6 @@ A feature is complete when:
 1. ~~Confirm the details in section 6.1.~~ Done.
 2. ~~Create the repository structure and CI (Phase 0).~~ Done.
 3. ~~Settle S1 and S2, since both shape the Phase 1 data model.~~ Done.
-4. Write `packages/contracts` and freeze agent protocol version 1.
-5. Prove row-level security with a two-organization test before adding features.
+4. ~~Write `packages/contracts` and freeze agent protocol version 1.~~ Done.
+5. ~~Prove row-level security with a two-organization test before adding features.~~ Done.
 6. Try a minimal packaged agent on a non-production lab computer that contains no student data. Antivirus and imaging problems are cheaper to find early.

@@ -27,6 +27,7 @@ erDiagram
   computers ||--o{ metric_samples : reports
   computers ||--o{ metric_rollups_hourly : summarizes
   computers ||--o{ computer_snapshots : describes
+  computers ||--o{ health_findings : has
   computers ||--o{ alerts : raises
   alert_rules ||--o{ alerts : triggers
   computers ||--o{ diagnoses : examined_by
@@ -126,16 +127,15 @@ The database itself refuses access longer than 8 hours and self-approval. Expiry
 |---|---|---|
 | `id`, `org_id`, `lab_id` | uuid | |
 | `hostname` | text | Not unique; clones and renames happen |
-| `display_name`, `asset_tag` | text null | Asset tag unique per organization when set |
+| `display_name` | text null | Shown instead of the hostname |
 | `os_family` | text | `windows`, `linux` |
 | `os_version`, `agent_version` | text | |
-| `executor_version` | text null | Null means monitoring only |
-| `fingerprint_hash` | text | Detects cloned images |
-| `capabilities` | jsonb | For example `{"temperature": false}` |
+| `fingerprint_hash` | text | Detects cloned images; unique among an organization's active computers |
+| `identity_conflict_at` | timestamptz null | Last time another computer used this identity |
 | `last_seen_at`, `boot_time` | timestamptz | |
-| `status` | text | `active`, `identity_conflict`, `retired` |
+| `status` | text | `active`, `retired` |
 
-Online, stale and offline are computed from `last_seen_at` and are not stored. Index: `(org_id, lab_id, status)`.
+Health, including offline, is computed when read and is not stored. `executor_version` arrives in Phase 6. Index: `(org_id, lab_id, status)`.
 
 ### `enrollment_tokens`
 
@@ -143,13 +143,13 @@ Online, stale and offline are computed from `last_seen_at` and are not stored. I
 
 ### `agent_credentials`
 
-`id`, `org_id`, `computer_id`, `token_hash` (unique), `last_used_at`, `revoked_at`. Two active credentials may overlap briefly during rotation.
+`id`, `org_id`, `computer_id`, `token_hash` (unique), `revoked_at`.
 
 ### `computer_snapshots`
 
-`org_id`, `computer_id`, `kind` (`inventory`, `services`, `system_processes`), `data` jsonb, `collected_at`. Primary key `(computer_id, kind)`; only the latest is kept.
+`org_id`, `computer_id`, `kind` (`inventory`, `system_processes`), `data` jsonb, `received_at`. Primary key `(computer_id, kind)`; only the latest is kept.
 
-`system_processes` holds catalog keys, never process names. Ingest drops keys the organization has not selected, and turning process monitoring off deletes these rows in the same transaction.
+`system_processes` holds catalog keys, never process names. Ingest drops keys the organization has not selected, and changing the selection or turning process monitoring off deletes these rows in the same transaction.
 
 ## 5. Metrics
 
@@ -158,20 +158,17 @@ Online, stale and offline are computed from `last_seen_at` and are not stored. I
 | Column | Type | Notes |
 |---|---|---|
 | `org_id`, `computer_id` | uuid | |
-| `ts` | timestamptz | PK is `(computer_id, ts)`, which also removes duplicate uploads |
-| `cpu_percent`, `memory_percent`, `swap_percent` | real null | |
-| `disk_max_percent` | real null | Fullest fixed volume; used by alert rules |
-| `disks` | jsonb | `[{mount, total_bytes, used_bytes}]` |
-| `net_rx_bps`, `net_tx_bps` | bigint null | Rates computed by the agent |
-| `temperature_c` | real null | Null when unsupported |
-| `uptime_seconds` | bigint | |
+| `ts` | timestamptz | A whole minute. PK is `(computer_id, ts)`, which removes duplicates and limits a computer to one row per minute |
+| `cpu_percent`, `memory_percent` | real null | |
+| `disk_max_percent` | real null | Fullest fixed drive; computed by the server |
+| `volumes` | jsonb | `[{name, total_bytes, free_bytes}]`, where `name` is `system` or `data_1` and so on |
 | `received_at` | timestamptz | Shows upload delay |
 
 The table is wide because each agent reports all metrics together. One row per sample uses far fewer rows than one per metric.
 
 ### `metric_rollups_hourly` (partitioned by month)
 
-Primary key `(computer_id, hour)`. Holds average and maximum for CPU, memory, disk and temperature, plus `sample_count`.
+Primary key `(computer_id, hour)`. Holds average and maximum for CPU, memory and disk, plus `sample_count`.
 
 The hourly job recomputes the last 26 hours, so samples buffered during a 24-hour outage are included.
 
@@ -182,7 +179,11 @@ The hourly job recomputes the last 26 hours, so samples buffered during a 24-hou
 | Raw samples | 14 days | About 20 million |
 | Hourly rollups | 13 months | About 9.5 million |
 
-Expiry drops whole partitions. The worker creates partitions 7 days ahead and alerts if any is missing.
+Expiry drops whole partitions. The worker calls `maintain_metric_partitions()` every hour, which creates partitions 7 days ahead and drops expired ones. The function takes no arguments, so its caller cannot choose what to delete. Partitions have row-level security and no policy, so they cannot be read directly.
+
+### `health_findings`
+
+`id`, `org_id`, `computer_id`, `kind`, `severity` (`warning`, `critical`), `value`, `opened_at`, `resolved_at`. At most one open finding per computer and kind. The [rules](ARCHITECTURE.md#56-health-findings) are in code. Only the worker opens findings; the API can only close them, when a computer is retired or monitoring stops.
 
 ## 6. Alerts
 
@@ -193,7 +194,7 @@ Expiry drops whole partitions. The worker creates partitions 7 days ahead and al
 | `id`, `org_id` | uuid | |
 | `lab_id` | uuid null | Null applies to the whole organization |
 | `name` | text | |
-| `metric` | text | `cpu_percent`, `memory_percent`, `disk_max_percent`, `temperature_c`, `offline`, `service_down` |
+| `metric` | text | `cpu_percent`, `memory_percent`, `disk_max_percent`, `offline`, `service_down` |
 | `threshold`, `recovery_threshold` | real null | Null for `offline` and `service_down` |
 | `service_key` | text null | For `service_down` only |
 | `duration_seconds` | integer | |
@@ -365,6 +366,7 @@ Row-level security isolates **organizations**. Lab-level permissions are enforce
 |---|---|---|---|
 | Labs, computers, rules, roles | read/write | read | read |
 | `metric_samples` | insert, read | read, manage through functions | – |
+| `health_findings` | read, close | read/write | – |
 | `alerts` | read, update | read/write | – |
 | `diagnoses`, `diagnosis_steps` | read, create | read/write | – |
 | `ai_egress_records` | read | insert, read; update through a function | – |

@@ -17,12 +17,11 @@ from autopilot_server.config import Settings
 from autopilot_server.db import jobs
 from autopilot_server.db.engine import create_engine
 from autopilot_server.logging import configure_logging
+from autopilot_server.worker import tasks
 
 log = structlog.stdlib.get_logger(__name__)
 
-Handler = Callable[[jobs.Job], Awaitable[None]]
-# Features register handlers here from Phase 2 onwards.
-HANDLERS: Mapping[str, Handler] = {}
+Handler = Callable[[AsyncEngine, jobs.Job], Awaitable[None]]
 # The "dispatch" queue is excluded: it belongs to the dispatcher.
 QUEUES = ("default", "ai")
 POLL_SECONDS = 2.0
@@ -48,7 +47,7 @@ async def run_once(engine: AsyncEngine, worker_id: str, handlers: Mapping[str, H
     else:
         try:
             async with asyncio.timeout(HANDLER_TIMEOUT_SECONDS):
-                await handler(job)
+                await handler(engine, job)
         except Exception as exc:
             log.exception("job_failed", job_id=str(job.id), kind=job.kind)
             error = type(exc).__name__
@@ -66,11 +65,13 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     engine = create_engine(settings)
     worker_id = f"worker-{uuid4()}"
     log.info("worker_started", worker_id=worker_id)
+    scheduler = tasks.Scheduler()
     try:
         while not stop.is_set():
             found = False
             try:
-                found = await run_once(engine, worker_id, HANDLERS)
+                await scheduler.tick(engine)
+                found = await run_once(engine, worker_id, tasks.HANDLERS)
                 # Touched only after reaching the database, so an outage shows as unhealthy.
                 HEARTBEAT.touch()
             except Exception as error:

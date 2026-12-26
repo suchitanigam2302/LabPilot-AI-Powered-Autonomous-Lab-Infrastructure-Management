@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/server", "apps/mcp-server", "apps/agent", "packages/contracts"]
+members = ["apps/server", "apps/mcp-server", "apps/agent", "packages/contracts", "packages/process-catalog", "tools/agent-simulator"]
 
 [dependency-groups]
 dev = [
@@ -32,13 +32,15 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101"]
+"tools/agent-simulator/**" = ["S311"]  # Invented readings need no secure randomness.
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 files = [
-  "apps/server/src", "apps/mcp-server/src", "apps/agent/src", "packages/contracts/src", "scripts",
+  "apps/server/src", "apps/mcp-server/src", "apps/agent/src", "packages/contracts/src",
+  "packages/process-catalog/src", "tools/agent-simulator/src", "scripts",
 ]
 
 [[tool.mypy.overrides]]
@@ -46,7 +48,7 @@ module = ["asyncpg.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["apps", "packages"]
+testpaths = ["apps", "packages", "tools"]
 addopts = "--import-mode=importlib --strict-markers -ra"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -54,15 +56,28 @@ markers = ["db: needs the PostgreSQL container from compose.yaml"]
 
 # Boundaries from docs/ARCHITECTURE.md section 4.
 [tool.importlinter]
-root_packages = ["autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_contracts"]
+root_packages = [
+  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_simulator",
+  "autopilot_contracts", "autopilot_process_catalog",
+]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Apps never import each other"
 type = "independence"
-modules = ["autopilot_server", "autopilot_mcp", "autopilot_agent"]
+modules = ["autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_simulator"]
 
 [[tool.importlinter.contracts]]
 name = "Shared packages never import apps"
 type = "forbidden"
-source_modules = ["autopilot_contracts"]
-forbidden_modules = ["autopilot_server", "autopilot_mcp", "autopilot_agent"]
+source_modules = ["autopilot_contracts", "autopilot_process_catalog"]
+forbidden_modules = [
+  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_simulator",
+]
+
+[[tool.importlinter.contracts]]
+name = "The agent cannot start programs or open ports"
+type = "forbidden"
+source_modules = ["autopilot_agent"]
+forbidden_modules = ["subprocess", "multiprocessing", "pty", "socketserver"]
+allow_indirect_imports = true

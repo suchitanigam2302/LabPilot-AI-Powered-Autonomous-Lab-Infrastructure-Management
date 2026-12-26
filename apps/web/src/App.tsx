@@ -5,6 +5,8 @@ import { ActionButton, Notice } from './components/ui'
 import { useSession } from './lib/session'
 import { Account } from './pages/Account'
 import { AuditLog, Settings } from './pages/Admin'
+import { Computer, Report } from './pages/Computer'
+import { Computers } from './pages/Computers'
 import { Home } from './pages/Home'
 import { Labs } from './pages/Labs'
 import { Members } from './pages/Members'
@@ -19,7 +21,7 @@ function SignedIn() {
   if (me === null) return <Navigate to="/sign-in" replace state={{ next: location.pathname }} />
   return (
     <>
-      <header className="border-b border-slate-300">
+      <header className="border-b border-slate-300 print:hidden">
         <nav aria-label="Main" className="mx-auto flex max-w-5xl flex-wrap items-center gap-6 px-6 py-3 text-sm">
           <Link to="/" className="mr-auto font-semibold">
             AI Lab Autopilot
@@ -56,6 +58,9 @@ export function AppRoutes() {
         <Route path="orgs/:orgId" element={<OrganizationLayout />}>
           <Route index element={<Navigate to="labs" replace />} />
           <Route path="labs" element={<Labs />} />
+          <Route path="computers" element={<Computers />} />
+          <Route path="computers/:computerId" element={<Computer />} />
+          <Route path="computers/:computerId/report" element={<Report />} />
           <Route path="members" element={<Members />} />
           <Route path="support" element={<SupportAccess />} />
           <Route path="audit" element={<AuditLog />} />

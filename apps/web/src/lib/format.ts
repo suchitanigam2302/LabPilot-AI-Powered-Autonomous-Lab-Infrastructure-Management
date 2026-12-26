@@ -15,3 +15,18 @@ export function formatMinutes(minutes: number): string {
   const hours = minutes / 60
   return hours === 1 ? '1 hour' : `${hours} hours`
 }
+
+export function formatAgo(value: string, now = Date.now()): string {
+  const minutes = Math.floor((now - new Date(value).getTime()) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `${hours} h ago`
+  return `${Math.floor(hours / 24)} days ago`
+}
+
+export const formatPercent = (value: number | null | undefined) =>
+  value == null ? 'No data' : `${Math.round(value)}%`
+
+export const formatBytes = (value: number) =>
+  value >= 1024 ** 3 ? `${Math.round(value / 1024 ** 3)} GB` : `${Math.round(value / 1024 ** 2)} MB`

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import RowMapping, text
 from sqlalchemy.exc import IntegrityError
 
+from autopilot_server.api.computers import lab_has_computers
 from autopilot_server.api.deps import OrgAccess, RequireOrg
 from autopilot_server.api.errors import ApiError
 from autopilot_server.api.paging import Cursor, Limit, cut
@@ -135,6 +136,11 @@ async def update_lab(lab_id: UUID, body: UpdateLabRequest, access: Reader) -> La
 async def archive_lab(lab_id: UUID, access: Reader) -> None:
     """Archive a lab. Its history is kept, and roles for it stop working."""
     lab = await access.lab(lab_id, Permission.LABS_ARCHIVE)
+    if await access.conn.scalar(
+        text("SELECT EXISTS (SELECT FROM computers WHERE lab_id = :id AND status = 'active')"),
+        {"id": lab_id},
+    ):
+        raise lab_has_computers()
     await access.conn.execute(
         text("UPDATE labs SET archived_at = now(), updated_at = now() WHERE id = :id"),
         {"id": lab_id},

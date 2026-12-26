@@ -45,6 +45,7 @@ Errors use `application/problem+json` (RFC 9457):
 | 403 | `permission_denied`, `approval_not_allowed`, `reauthentication_required`, `mfa_setup_required`, `csrf_failed`, `origin_not_allowed`, `organization_suspended`, `maintenance_disabled`, `monitoring_disabled`, `ai_disabled` |
 | 404 | `not_found`; also used for resources outside the caller's scope |
 | 409 | `invalid_state`, `duplicate_request`, `identity_conflict`, `idempotency_conflict` |
+| 411, 413 | `length_required`, `request_too_large`: bodies need a `Content-Length` of at most 256 KB |
 | 422 | `validation_failed`, with a list of fields |
 | 426 | `agent_upgrade_required` |
 | 429 | `rate_limited`, `diagnosis_quota_exceeded`; includes `Retry-After` |
@@ -78,8 +79,7 @@ Paths below `/orgs/{org_id}` are written as `…`. The organization is always ex
 | `PUT, DELETE …/members/{user_id}/roles` | org_admin | Change or remove access |
 | `PUT …/maintenance` | org_admin | Turn the maintenance switch on or off; requires a reason |
 | `PUT …/monitoring` | org_admin | Turn all monitoring on or off; requires a reason |
-| `GET, PUT …/process-monitoring` | org_admin | Turn on or off and select catalog keys; requires a reason |
-| `GET …/process-catalog` | org_admin | Processes that may be selected, with explanations |
+| `GET, PUT …/process-monitoring` | org_admin | See the catalog with explanations; turn on or off and select keys; requires a reason |
 | `PUT …/ai-settings` | org_admin | Turn AI diagnosis on or off and set the daily limit; requires a reason |
 | `GET …/audit-events` | org_admin | Newest first; filter by `event_type` and `actor_id` |
 
@@ -99,7 +99,7 @@ A key outside the catalog returns `422`. There is no field for a custom process 
 
 **Registration.** `OPEN_REGISTRATION` controls whether anyone can create an account and an organization. It is on in local development and **off by default everywhere else**, because email addresses are not verified yet. With it off, people join by invitation, and an operator command creates an organization and invites its first administrator.
 
-The `maintenance`, `monitoring`, `process-monitoring` and `ai-settings` routes are not implemented yet. Each arrives with the feature it controls, so nobody consents to something that does not exist.
+The `maintenance` and `ai-settings` routes are not implemented yet. Each arrives with the feature it controls, so nobody consents to something that does not exist.
 
 ## 4. Web API: operations
 
@@ -107,7 +107,7 @@ The `maintenance`, `monitoring`, `process-monitoring` and `ai-settings` routes a
 
 | Method and path | Minimum role | Purpose |
 |---|---|---|
-| `GET …/overview` | viewer | Counts by presence, alert severity and pending approvals |
+| `GET …/overview` | viewer | Number of computers in each health state |
 | `GET …/labs` | viewer | Labs visible to the caller |
 | `POST …/labs` | org_admin | Create a lab |
 | `GET, PATCH …/labs/{lab_id}` | viewer, lab_admin | Read or update, including operating hours |
@@ -115,25 +115,21 @@ The `maintenance`, `monitoring`, `process-monitoring` and `ai-settings` routes a
 | `POST …/labs/{lab_id}/enrollment-tokens` | lab_admin | Returns the token once |
 | `GET …/labs/{lab_id}/enrollment-tokens` | lab_admin | List without token values |
 | `DELETE …/enrollment-tokens/{id}` | lab_admin | Revoke |
-| `GET …/computers` | viewer | Filter by `lab_id`, `presence`, `os_family`, `q` |
+| `GET …/computers` | viewer | Filter by `lab_id`, `health`, `q` |
 | `GET …/computers/{id}` | viewer | Details, latest metrics and snapshots |
 | `PATCH …/computers/{id}` | lab_admin | Rename, or move (needs lab_admin in both labs) |
 | `POST …/computers/{id}/retire` | lab_admin | Stop monitoring and revoke credentials |
 | `GET …/computers/{id}/metrics` | viewer | Time series |
+| `GET …/computers/{id}/diagnostic-report` | viewer | Findings, next steps and statistics from fixed rules, without AI |
 
-**Metrics query:** `?from=&to=&metrics=cpu_percent,memory_percent`. The server picks the resolution: raw up to 24 h, 5-minute buckets up to 14 days, hourly up to 90 days, daily beyond that. A response has at most about 4,100 points per metric.
+**Metrics query:** `?period=24h`, `7d`, `30d` or `90d`, with steps of 5 minutes, 30 minutes, 3 hours and 8 hours. The last two use hourly summaries.
 
 ```json
 {
-  "computer_id": "0199…",
-  "resolution_seconds": 300,
-  "series": [
-    {
-      "metric": "cpu_percent",
-      "supported": true,
-      "points": [{"ts": "2026-12-26T09:00:00Z", "avg": 41.2, "max": 78.0}]
-    }
-  ]
+  "start": "2026-12-25T09:00:00Z",
+  "end": "2026-12-26T09:00:00Z",
+  "step_seconds": 300,
+  "points": [{"at": "2026-12-26T08:55:00Z", "cpu": 41.2, "memory": 62.0, "disk": 81.5}]
 }
 ```
 
@@ -227,19 +223,22 @@ Requests are refused with `403 maintenance_disabled` when the maintenance switch
 
 ## 5. Agent API
 
-Authentication: `Authorization: Bearer <device credential>`. The organization and computer come from the credential, **never from the request body**. The exception is `enroll`, which uses an enrollment token.
+Every request except `enroll` needs two headers:
+
+- `Authorization: Bearer <device credential>`. The organization and computer come from it, **never from the request body**.
+- `X-Agent-Fingerprint`, the hashed hardware identity. A mismatch returns `409 identity_conflict`.
 
 | Method and path | Success | Limits |
 |---|---|---|
-| `POST /agent/v1/enroll` | `201` | 10 per minute per IP, with bursts for lab rollouts |
-| `POST /agent/v1/heartbeat` | `200` | 6 per minute |
-| `POST /agent/v1/metrics` | `202` | 60 samples, 256 KB |
-| `POST /agent/v1/snapshot` | `202` | 256 KB |
-| `GET /agent/v1/config` | `200` or `304` | – |
-| `POST /agent/v1/credentials/rotate` | `200` | The old credential works for 10 more minutes |
-| `POST /agent/v1/commands/{command_id}/events` | `202` | Safe to repeat |
+| `POST /agent/v1/enroll` | `201` | 300 failures per 15 minutes per IP |
+| `POST /agent/v1/heartbeat` | `200` | – |
+| `POST /agent/v1/metrics` | `202` | 60 samples |
+| `POST /agent/v1/snapshot` | `202` | – |
+| `POST /agent/v1/commands/{command_id}/events` | `202` | **Phase 6.** Not implemented |
 
-A college often shares one public IP address, so per-IP limits apply only to enrollment and failed authentication. Other limits are per device.
+All requests are limited to 256 KB, and to 40 per minute per computer and API process. A college often shares one public IP address, so the per-IP limit counts only failed enrollments.
+
+The models are in [`packages/contracts`](../packages/contracts/src/autopilot_contracts/__init__.py). Credential rotation is not implemented; retire the computer and enroll it again.
 
 ### Enroll
 
@@ -250,27 +249,13 @@ A college often shares one public IP address, so per-IP limits apply only to enr
   "fingerprint_hash": "sha256:…",
   "hostname": "LAB1-PC07",
   "os_family": "windows",
-  "os_version": "Windows 11 24H2",
-  "agent_version": "0.1.0",
-  "capabilities": {"temperature": false, "executor": false}
+  "os_version": "Windows 11 (build 26100)",
+  "agent_version": "0.1.0"
 }
 ```
 
 ```json
-{
-  "computer_id": "0199…",
-  "credential": "ald_…",
-  "server_time": "2026-12-26T09:00:00Z",
-  "config": {
-    "version": 3,
-    "heartbeat_seconds": 30,
-    "metrics_seconds": 60,
-    "snapshot_seconds": 300,
-    "monitoring_enabled": true,
-    "process_monitoring": {"enabled": false, "process_keys": []},
-    "watched_services": ["print_spooler"]
-  }
-}
+{ "computer_id": "0199…", "credential": "ald_…", "server_time": "2026-12-26T09:00:00Z" }
 ```
 
 Enrolling a fingerprint that is already active in the organization returns `409 identity_conflict`. A lab_admin must retire the old record first, which prevents a stolen token from silently taking over a computer.
@@ -278,39 +263,34 @@ Enrolling a fingerprint that is already active in the organization returns `409 
 ### Heartbeat
 
 ```json
-{
-  "protocol_version": 1,
-  "fingerprint_hash": "sha256:…",
-  "agent_version": "0.1.0",
-  "executor_version": null,
-  "config_version": 3,
-  "boot_time": "2026-12-26T03:10:00Z",
-  "buffered_samples": 0
-}
+{ "protocol_version": 1, "agent_version": "0.1.0", "boot_time": "2026-12-26T03:10:00Z" }
 ```
 
 ```json
-{ "server_time": "2026-12-26T09:00:30Z", "config_version": 3, "monitoring_enabled": true, "commands": [] }
+{
+  "server_time": "2026-12-26T09:00:30Z",
+  "monitoring_enabled": true,
+  "config": {"heartbeat_seconds": 30, "snapshot_seconds": 300, "process_keys": []}
+}
 ```
 
-When `monitoring_enabled` is `false`, the agent stops collecting, deletes its buffer, and then sends only `protocol_version` and `fingerprint_hash` every 5 minutes. The server returns no commands and does not record presence.
+The settings are small, so each reply carries all of them and there is no separate config route.
 
-`commands` holds signed envelopes that are unexpired and not yet acknowledged. It can repeat an envelope if a response was lost; the executor ignores duplicates by `command_id`.
+When `monitoring_enabled` is `false`, the agent stops collecting, deletes its buffer, and then sends only its versions every 5 minutes. The server does not record presence.
 
 ### Snapshot
 
 ```json
 {
   "protocol_version": 1,
-  "kind": "system_processes",
-  "collected_at": "2026-12-26T09:00:00Z",
-  "data": [
-    {"process_key": "antimalware_engine", "running": true, "cpu_percent": 34.0, "memory_mb": 412}
+  "inventory": {"hostname": "LAB1-PC07", "os_version": "Windows 11 (build 26100)", "cpu_cores": 8, "memory_bytes": 17179869184},
+  "system_processes": [
+    {"process_key": "antimalware_engine", "state": "running", "cpu_percent": 3.4, "memory_bytes": 432013312}
   ]
 }
 ```
 
-`kind` is `inventory`, `services` or `system_processes`. The schema has no field for a name, path, PID, user or command line. Entries with an unselected key are discarded.
+Both parts are optional. The schema has no field for a process name, path, PID, user or command line. Entries with an unselected key are discarded, and so is usage that the catalog does not allow.
 
 ### Metrics
 
@@ -322,26 +302,22 @@ When `monitoring_enabled` is `false`, the agent stops collecting, deletes its bu
       "ts": "2026-12-26T09:00:00Z",
       "cpu_percent": 37.5,
       "memory_percent": 62.1,
-      "swap_percent": 3.0,
-      "disks": [{"mount": "C:\\", "total_bytes": 511000000000, "used_bytes": 490000000000}],
-      "net_rx_bps": 120400,
-      "net_tx_bps": 20480,
-      "temperature_c": null,
-      "uptime_seconds": 21000
+      "volumes": [{"name": "system", "total_bytes": 511000000000, "free_bytes": 21000000000}]
     }
   ]
 }
 ```
 
 ```json
-{ "accepted": 1, "duplicates": 0, "rejected": [] }
+{ "accepted": 1, "duplicates": 0, "rejected": 0 }
 ```
 
-- Invalid samples are listed in `rejected` with a reason, and the agent discards them. One bad sample cannot block the rest.
-- While monitoring is off, all samples are discarded with `403 monitoring_disabled`. The agent deletes them and does not retry. After resuming, samples from the paused period are listed in `rejected`.
-- Samples more than 5 minutes in the future or older than 24 hours are rejected. The age limit has 1 hour of tolerance.
+- `ts` is a whole minute, and the sample describes the minute that starts then.
+- Samples are checked one by one, so one bad sample cannot block the rest. The agent deletes all of them after a `202`.
+- While monitoring is off, the reply is `403 monitoring_disabled`, and the agent deletes its buffer. After resuming, samples from the paused period are rejected.
+- Samples more than 5 minutes in the future or older than 25 hours are rejected. Agents keep 24 hours.
 
-### Command envelope
+### Command envelope (Phase 6, not implemented)
 
 A compact JWS with a fixed `EdDSA` algorithm, header type `ala-cmd+jwt` and a `kid` naming the key:
 
@@ -363,7 +339,7 @@ A compact JWS with a fixed `EdDSA` algorithm, header type `ala-cmd+jwt` and a `k
 
 There is no field for command text, scripts, paths or URLs.
 
-### Command events
+### Command events (Phase 6, not implemented)
 
 ```json
 {

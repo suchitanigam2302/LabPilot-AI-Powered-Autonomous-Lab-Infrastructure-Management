@@ -43,9 +43,12 @@ def test_totp_allows_one_step_of_drift_only() -> None:
 
 
 def test_role_permissions_match_the_approved_table() -> None:
-    read = {Permission.ORG_READ, Permission.LABS_READ}
+    read = {Permission.ORG_READ, Permission.LABS_READ, Permission.COMPUTERS_READ}
     assert PERMISSIONS[Role.VIEWER] == read
     assert PERMISSIONS[Role.TECHNICIAN] == read
-    assert PERMISSIONS[Role.LAB_ADMIN] == read | {Permission.LABS_UPDATE}
+    assert PERMISSIONS[Role.LAB_ADMIN] == read | {
+        Permission.LABS_UPDATE,
+        Permission.COMPUTERS_MANAGE,
+    }
     assert PERMISSIONS[Role.ORG_ADMIN] == set(Permission)
     assert SUPPORT_ROLE is Role.VIEWER

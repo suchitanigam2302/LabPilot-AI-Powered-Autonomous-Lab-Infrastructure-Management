@@ -1,0 +1,81 @@
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { expect, test } from '@playwright/test'
+import { newPerson, register, turnOnMfa } from './people'
+
+test('computers join a lab, problems are found, and monitoring can be stopped', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const admin = await newPerson(browser, 'Ada Admin')
+  const { page } = admin
+  await register(admin)
+  await turnOnMfa(page)
+  await page.goto('/')
+  await page.getByLabel('Name').fill(`East College ${randomUUID().slice(0, 4)}`)
+  await page.getByRole('button', { name: 'Create organization' }).click()
+  await expect(page.getByRole('heading', { name: /East College/ })).toBeVisible()
+  await page.getByLabel('Name').fill('Physics')
+  await page.getByRole('button', { name: 'Add lab' }).click()
+  await expect(page.getByRole('cell', { name: 'Physics', exact: true })).toBeVisible()
+
+  // Process monitoring starts off, and only the catalog can be chosen.
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByRole('checkbox')).toHaveCount(4)
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await page.getByRole('checkbox', { name: /Antivirus engine/ }).check()
+  await page.getByLabel('Reason').last().fill('Slow mornings')
+  await page.getByRole('button', { name: 'Save selection' }).click()
+  await expect(page.getByText('Saved. Computers follow')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Computers' }).click()
+  await page.getByLabel('Number of computers').fill('6')
+  await page.getByRole('button', { name: 'Create enrollment token' }).click()
+  const token = await page.getByLabel('Enrollment token').inputValue()
+  execFileSync('uv', ['run', '--no-sync', 'autopilot-simulator', '--count', '6'], {
+    cwd: '../..',
+    input: `${token}\n`,
+    stdio: 'pipe',
+  })
+
+  // The worker checks every minute.
+  const row = (name: string) => page.getByRole('row', { name: new RegExp(name) })
+  await expect(async () => {
+    await page.reload()
+    await expect(row('SIM-0004')).toContainText('Critical', { timeout: 3000 })
+  }).toPass({ timeout: 90_000 })
+  await expect(row('SIM-0001')).toContainText('Healthy')
+  await expect(row('SIM-0002')).toContainText('Warning')
+  await expect(row('SIM-0005')).toContainText('Warning')
+  await expect(row('SIM-0006')).toContainText('Critical')
+  if (process.env.SCREENSHOTS) {
+    await page.screenshot({ path: `${process.env.SCREENSHOTS}/computers.png`, fullPage: true })
+  }
+
+  await page.getByRole('link', { name: 'SIM-0004' }).click()
+  await expect(page.getByRole('heading', { name: /Drive nearly full/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: /Fullest drive, latest 96%/ })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Antivirus engine' })).toBeVisible()
+  if (process.env.SCREENSHOTS) {
+    await page.getByRole('img', { name: /Processor/ }).hover()
+    await page.screenshot({ path: `${process.env.SCREENSHOTS}/computer.png`, fullPage: true })
+  }
+  await page.getByLabel('Name', { exact: true }).fill('Front desk')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await page.getByRole('link', { name: 'Diagnostic report' }).click()
+  await expect(page.getByRole('heading', { name: 'Diagnostic report: Front desk' })).toBeVisible()
+  await expect(page.getByText('Move large course files to shared storage.')).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Fullest drive' })).toBeVisible()
+  if (process.env.SCREENSHOTS) {
+    await page.screenshot({ path: `${process.env.SCREENSHOTS}/report.png`, fullPage: true })
+  }
+
+  await page.getByRole('link', { name: 'Settings' }).click()
+  if (process.env.SCREENSHOTS) {
+    await expect(page.getByRole('checkbox')).toHaveCount(4)
+    await page.screenshot({ path: `${process.env.SCREENSHOTS}/settings.png`, fullPage: true })
+  }
+  await page.getByLabel('Reason').first().fill('Examination week')
+  await page.getByRole('button', { name: 'Turn monitoring off' }).click()
+  await expect(page.getByRole('button', { name: 'Turn monitoring on' })).toBeVisible()
+  await page.getByRole('link', { name: 'Computers' }).click()
+  await expect(row('Front desk')).toContainText('Monitoring off')
+})

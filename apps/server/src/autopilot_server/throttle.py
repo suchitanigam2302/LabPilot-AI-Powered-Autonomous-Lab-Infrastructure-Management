@@ -21,6 +21,7 @@ class Limits:
 
 
 PASSWORD = Limits(per_subject_and_ip=10, per_subject=50, per_ip=100)
+ENROLL = Limits(per_subject_and_ip=300, per_subject=300, per_ip=300)
 MFA = Limits(per_subject_and_ip=10, per_subject=10, per_ip=100)
 
 

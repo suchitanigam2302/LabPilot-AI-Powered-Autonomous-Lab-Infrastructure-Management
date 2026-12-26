@@ -1,0 +1,217 @@
+"""The monitoring loop: measure every minute, send, and obey the off switch."""
+
+import logging
+import random
+import threading
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
+
+import psutil
+from autopilot_contracts import (
+    MAX_SAMPLES,
+    HeartbeatRequest,
+    HeartbeatResponse,
+    MetricsRequest,
+    MetricsResponse,
+    ProcessReading,
+    Sample,
+    SnapshotRequest,
+)
+from pydantic import BaseModel
+
+from autopilot_agent import __version__, collectors, identity
+from autopilot_agent.client import Refused, Unavailable
+from autopilot_agent.processes import ProcessReader
+from autopilot_agent.store import Buffer, Settings
+
+log = logging.getLogger("autopilot_agent")
+
+UPLOAD_SECONDS = 60
+# Between batches after an outage. Stays well inside the server's limit.
+CATCH_UP_SECONDS = 4
+INVENTORY_SECONDS = 86400
+PAUSED_CHECK_SECONDS = 300
+REFUSED_CHECK_SECONDS = 3600
+FIRST_BACKOFF_SECONDS = 5
+MAX_BACKOFF_SECONDS = 300
+
+
+class Accepted(BaseModel):
+    pass
+
+
+class Poster(Protocol):
+    def post(self, path: str, body: BaseModel, reply: Any) -> Any: ...
+
+
+class Readings:
+    """Everything the agent can measure. Replaced in tests."""
+
+    def __init__(self) -> None:
+        self._processes = ProcessReader()
+
+    def start(self) -> None:
+        collectors.start_measuring()
+
+    def sample(self, minute: datetime) -> Sample:
+        return collectors.sample(minute)
+
+    def processes(self, keys: list[str]) -> list[ProcessReading]:
+        return self._processes.read(keys)
+
+
+class Runner:
+    def __init__(
+        self,
+        client: Poster,
+        buffer: Buffer,
+        readings: Readings | None = None,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        jitter: Callable[[float, float], float] = random.uniform,
+    ) -> None:
+        self._client = client
+        self._buffer = buffer
+        self._readings = readings or Readings()
+        self._monotonic = monotonic
+        self._wall_clock = wall_clock
+        self._jitter = jitter
+        self._settings = buffer.load_settings()
+        # Lab clocks are often wrong, so samples use the server's time.
+        self._offset = timedelta()
+        self._failures = 0
+        self._retry_at = 0.0
+        now = monotonic()
+        self._due = {"heartbeat": now, "upload": now, "snapshot": now, "inventory": now}
+        self._last_minute: datetime | None = None
+
+    def run(self, stop: threading.Event) -> None:
+        log.info("agent %s started", __version__)
+        while not stop.is_set():
+            self.step()
+            stop.wait(1)
+        log.info("agent stopped")
+
+    def step(self) -> None:
+        """Do whatever is due now."""
+        if self._settings.monitoring_enabled:
+            self._measure()
+        if self._monotonic() < self._retry_at:
+            return
+        try:
+            # The heartbeat goes first, so the off switch is learned before sending.
+            self._when_due("heartbeat", self._heartbeat)
+            if self._settings.monitoring_enabled:
+                self._when_due("upload", self._upload)
+                self._when_due("snapshot", self._snapshot)
+                self._when_due("inventory", self._inventory)
+            self._failures = 0
+        except Unavailable as reason:
+            self._back_off(str(reason))
+        except Refused as refusal:
+            self._stop_collecting(refusal)
+
+    def _when_due(self, task: str, work: Callable[[], float]) -> None:
+        now = self._monotonic()
+        if now >= self._due[task]:
+            # Spread out, so a whole lab does not call at the same moment.
+            self._due[task] = now + work() * self._jitter(0.8, 1.2)
+
+    def _measure(self) -> None:
+        minute = (self._wall_clock() + self._offset).replace(second=0, microsecond=0)
+        previous, self._last_minute = self._last_minute, minute
+        if previous == minute:
+            return
+        if previous is None or not timedelta() < minute - previous <= timedelta(minutes=2):
+            # Just started, woke from sleep, or the clock changed.
+            self._readings.start()
+            return
+        try:
+            # The readings describe the minute that just ended.
+            self._buffer.add(self._readings.sample(minute - timedelta(minutes=1)))
+        except (OSError, psutil.Error, ValueError) as error:
+            log.warning("measuring failed: %s", type(error).__name__)
+
+    def _heartbeat(self) -> float:
+        started = self._wall_clock()
+        boot = None
+        if self._settings.monitoring_enabled:
+            boot = datetime.fromtimestamp(psutil.boot_time(), UTC)
+        reply: HeartbeatResponse = self._client.post(
+            "/heartbeat",
+            HeartbeatRequest(agent_version=__version__, boot_time=boot),
+            HeartbeatResponse,
+        )
+        finished = self._wall_clock()
+        self._offset = reply.server_time - (started + (finished - started) / 2)
+        self._apply(
+            Settings(
+                monitoring_enabled=reply.monitoring_enabled,
+                heartbeat_seconds=reply.config.heartbeat_seconds,
+                snapshot_seconds=reply.config.snapshot_seconds,
+                process_keys=reply.config.process_keys if reply.monitoring_enabled else [],
+            )
+        )
+        if not reply.monitoring_enabled:
+            return PAUSED_CHECK_SECONDS
+        return reply.config.heartbeat_seconds
+
+    def _apply(self, new: Settings) -> None:
+        old, self._settings = self._settings, new
+        if not new.monitoring_enabled:
+            self._buffer.clear()
+            self._last_minute = None
+        if new == old:
+            return
+        self._buffer.save_settings(new)
+        if new.monitoring_enabled != old.monitoring_enabled:
+            log.info("monitoring is %s", "on" if new.monitoring_enabled else "off")
+        if new.process_keys != old.process_keys:
+            self._due["snapshot"] = self._monotonic()
+
+    def _upload(self) -> float:
+        waiting = self._buffer.oldest(MAX_SAMPLES)
+        if not waiting:
+            return UPLOAD_SECONDS
+        keys = [key for key, _ in waiting]
+        try:
+            reply: MetricsResponse = self._client.post(
+                "/metrics", MetricsRequest(samples=[body for _, body in waiting]), MetricsResponse
+            )
+        except Refused as refusal:
+            if refusal.status not in (413, 422):
+                raise
+            # Never accepted, so keeping them would block everything behind them.
+            log.warning("samples refused: %s", refusal.code)
+        else:
+            if reply.rejected:
+                log.warning("server rejected %d samples", reply.rejected)
+        self._buffer.remove(keys)
+        return CATCH_UP_SECONDS if len(self._buffer) else UPLOAD_SECONDS
+
+    def _snapshot(self) -> float:
+        if self._settings.process_keys:
+            readings = self._readings.processes(self._settings.process_keys)
+            self._client.post("/snapshot", SnapshotRequest(system_processes=readings), Accepted)
+        return self._settings.snapshot_seconds
+
+    def _inventory(self) -> float:
+        self._client.post("/snapshot", SnapshotRequest(inventory=identity.inventory()), Accepted)
+        return INVENTORY_SECONDS
+
+    def _back_off(self, reason: str) -> None:
+        self._failures += 1
+        limit = min(MAX_BACKOFF_SECONDS, FIRST_BACKOFF_SECONDS * 2 ** min(self._failures, 10))
+        delay = self._jitter(FIRST_BACKOFF_SECONDS, limit)
+        self._retry_at = self._monotonic() + delay
+        log.warning("server unavailable (%s), retrying in %.0f s", reason, delay)
+
+    def _stop_collecting(self, refusal: Refused) -> None:
+        """Revoked, copied, outdated or switched off: measure nothing until told otherwise."""
+        log.error("stopped: %s", refusal)
+        self._apply(self._settings.model_copy(update={"monitoring_enabled": False}))
+        wait = PAUSED_CHECK_SECONDS if refusal.status == 403 else REFUSED_CHECK_SECONDS
+        self._due["heartbeat"] = self._monotonic() + wait * self._jitter(0.8, 1.2)

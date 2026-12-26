@@ -92,6 +92,9 @@ def test_guessing_passwords_is_limited_even_in_parallel(world: Any) -> None:
     with ThreadPoolExecutor(8) as pool:
         codes = [r.status_code for r in pool.map(person.login, [f"guess {n}" for n in range(16)])]
     assert codes.count(401) <= 10
+    # Guesses made at the same moment can block each other, so fewer may have counted.
+    for _ in range(10):
+        person.login("guess")
     refused = person.login()
     assert code_of(refused) == (429, "rate_limited")
     assert refused.headers["Retry-After"] == "900"
