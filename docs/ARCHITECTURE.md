@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Architecture
 
-Status: hosting, AI data-sharing and process-monitoring decisions finalized on 2026-12-26. Remaining security decisions are listed in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md#62-open-security-decisions). Phase 0 (foundation) is implemented.
+Status: hosting, AI data-sharing and process-monitoring decisions finalized on 2026-12-26. Remaining security decisions are listed in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md#62-open-security-decisions). Phases 0 (foundation) and 1 (identity and organizations) are implemented.
 Last updated: 2026-12-26
 
 | Document | Covers |
@@ -196,7 +196,7 @@ ai-lab-autopilot/
 │   └── process-catalog/          # Allowlisted system processes and matching rules
 ├── tools/agent-simulator/        # Fake fleet for development and load tests
 ├── content/runbooks/             # Reviewed troubleshooting guides served through MCP
-├── tests/{e2e,security,ai-evals}/
+├── tests/{security,ai-evals}/       # Browser tests are in apps/web/e2e
 ├── infra/{docker,compose}/
 ├── docs/
 ├── compose.yaml
@@ -480,7 +480,17 @@ Roles are assigned for a whole organization or for one lab. A person can hold di
 
 `org_admin` is always organization-wide. The other roles apply within their assigned scope. Requests for resources outside a person's scope return `404`, so they do not reveal that the resource exists.
 
-Platform operators have no access to tenant data by default. How support access should work is open decision S2.
+**Two-step verification** is mandatory for org_admin and support staff. Until it is on, the API refuses every request to the organization, including for someone who was just promoted. It is optional for other roles.
+
+**Support access.** Our staff have no access to any organization by default:
+
+1. A support person asks for access, giving a reason and a duration of up to 8 hours.
+2. An org_admin approves it, optionally for less time, after confirming their password. Nobody can approve their own request.
+3. Access is read-only, at viewer level. It excludes people and the audit log.
+4. It ends by itself, or at once when an org_admin ends it.
+5. The request, the decision and **every page support opens** are recorded in the college's own audit log.
+
+Support status is granted only by an operator command that uses the database owner's login. The API cannot grant it.
 
 ### 8.3 Action catalog v1
 
@@ -647,6 +657,7 @@ Development uses Docker Compose. Production runs the **same images** on a manage
 - The database accepts connections only from the private network.
 - Outbound internet access is blocked by default. Only the worker may reach the Gemini endpoint.
 - Agents refuse plain HTTP unless a development flag is set.
+- The API must trust the load balancer's forwarded client address (`FORWARDED_ALLOW_IPS`). Otherwise everyone appears to share one address, and sign-in limits would lock out all colleges together.
 - Development, staging and production use separate cloud projects, databases and keys. Real college data never leaves production.
 
 To stay portable, services keep no local state, read configuration from the environment, and use PostgreSQL without provider-specific extensions.

@@ -75,12 +75,26 @@ erDiagram
 | `password_hash` | text | Argon2id |
 | `display_name` | text | |
 | `status` | text | `active`, `disabled` |
+| `platform_role` | text null | `support` for our own staff; gives no access by itself |
 
 Users are global because one person may work with several organizations. All access comes from `role_assignments`.
 
 ### `sessions` (global)
 
-`id`, `user_id`, `token_hash` (unique), `csrf_hash`, `reauthenticated_at`, `last_seen_at`, `expires_at`, `revoked_at`, `ip`, `user_agent`.
+`id`, `user_id`, `token_hash` (unique), `state` (`mfa_pending`, `active`), `mfa_verified_at`, `reauthenticated_at`, `last_seen_at`, `expires_at`, `revoked_at`, `ip`, `user_agent`.
+
+The CSRF token is derived from the session token, so it is not stored.
+
+### `user_mfa` and `user_recovery_codes` (global)
+
+- **`user_mfa`**: `user_id` (primary key), `secret_encrypted`, `enabled_at`, `last_used_step`. The secret is encrypted with AES-256-GCM and bound to its user. The key is outside the database. `last_used_step` stops a code from being used twice.
+- **`user_recovery_codes`**: `id`, `user_id`, `code_hash`, `used_at`.
+
+### `support_access_grants`
+
+`id`, `org_id`, `organization_slug`, `support_user_id`, `reason`, `requested_minutes`, `status` (`pending`, `approved`, `denied`, `revoked`), `decided_by`, `decided_at`, `expires_at`, `revoked_by`, `revoked_at`.
+
+The database itself refuses access longer than 8 hours and self-approval. Expiry is checked on every request, so it needs no background job.
 
 ### `role_assignments`
 
@@ -98,7 +112,7 @@ Users are global because one person may work with several organizations. All acc
 
 ### `invitations`
 
-`id`, `org_id`, `email`, `role`, `lab_id`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`.
+`id`, `org_id`, `email`, `role`, `lab_id`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `revoked_at`.
 
 ## 4. Labs and computers
 
@@ -298,7 +312,7 @@ The catalog itself lives in code, in `packages/action-catalog`, and not in a tab
 | `org_id` | uuid | |
 | `seq` | bigint | Per organization; unique with `org_id` |
 | `occurred_at` | timestamptz | |
-| `actor_type` | text | `user`, `ai`, `agent`, `system` |
+| `actor_type` | text | `user`, `support`, `ai`, `agent`, `system` |
 | `actor_id`, `actor_role` | uuid / text null | Role at the time |
 | `event_type` | text | For example `action.approved`, `role.granted` |
 | `target_type`, `target_id` | text / uuid | |
@@ -317,7 +331,7 @@ The catalog itself lives in code, in `packages/action-catalog`, and not in a tab
 
 - **`jobs`**: `id`, `queue` (`default`, `ai`, `dispatch`), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
 - **`idempotency_keys`**: `org_id`, `user_id`, `key`, `request_hash`, `response`, `expires_at` (24 h).
-- **`login_attempts`**: `email_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling.
+- **`login_attempts`**: `kind`, `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
 
 ## 11. Tenant isolation
 

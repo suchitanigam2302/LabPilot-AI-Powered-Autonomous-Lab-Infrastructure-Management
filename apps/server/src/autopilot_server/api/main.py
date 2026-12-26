@@ -15,29 +15,17 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
 
 from autopilot_server import __version__
-from autopilot_server.config import Settings
+from autopilot_server.api import auth, labs, members, orgs, support
+from autopilot_server.api.deps import SAFE_METHODS, Public
+from autopilot_server.api.errors import ApiError, problem
+from autopilot_server.config import ApiSettings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.logging import configure_logging
+from autopilot_server.security import SecretBox
 
 log = structlog.stdlib.get_logger(__name__)
 _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 READY_TIMEOUT_SECONDS = 3
-
-
-def problem(request: Request, status: int, code: str, **extra: object) -> JSONResponse:
-    """Build an RFC 9457 error, as defined in docs/API_CONTRACTS.md."""
-    return JSONResponse(
-        {
-            "type": "about:blank",
-            "title": HTTPStatus(status).phrase,
-            "status": status,
-            "code": code,
-            "request_id": getattr(request.state, "request_id", None),
-            **extra,
-        },
-        status_code=status,
-        media_type="application/problem+json",
-    )
 
 
 async def database_ready(engine: AsyncEngine) -> bool:
@@ -52,8 +40,8 @@ async def database_ready(engine: AsyncEngine) -> bool:
     return True
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings()
+def create_app(settings: ApiSettings | None = None) -> FastAPI:
+    settings = settings or ApiSettings()
     configure_logging(settings.log_level)
     engine = create_engine(settings)
 
@@ -70,7 +58,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/docs" if show_docs else None,
         redoc_url=None,
         openapi_url="/openapi.json" if show_docs else None,
+        # Shorter names in the generated web client.
+        generate_unique_id_function=lambda route: route.name,
     )
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.secret_box = SecretBox(settings.app_secret_key.get_secret_value())
+    allowed_origins = frozenset(settings.web_origins)
 
     @app.middleware("http")
     async def request_context(
@@ -81,8 +75,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request.state.request_id = request_id
         started = time.perf_counter()
         with structlog.contextvars.bound_contextvars(request_id=request_id):
+            response: Response
             try:
-                response = await call_next(request)
+                if (
+                    request.method not in SAFE_METHODS
+                    and request.headers.get("origin") not in allowed_origins
+                ):
+                    # Applied here so that no route can forget it, including sign-in.
+                    response = problem(request, 403, "origin_not_allowed")
+                else:
+                    response = await call_next(request)
             except Exception:
                 log.exception("unhandled_error")
                 response = problem(request, 500, "internal_error")
@@ -94,6 +96,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 duration_ms=round((time.perf_counter() - started) * 1000, 1),
             )
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(ApiError)
+    async def api_error(request: Request, error: ApiError) -> JSONResponse:
+        response = problem(request, error.status, error.code, detail=error.detail)
+        response.headers.update(error.headers or {})
         return response
 
     @app.exception_handler(HTTPException)
@@ -109,12 +119,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         fields = [{"loc": e["loc"], "message": e["msg"]} for e in error.errors()]
         return problem(request, 422, "validation_failed", errors=fields)
 
-    @app.get("/healthz", tags=["health"])
+    @app.get("/healthz", tags=["health"], dependencies=[Public])
     async def healthz() -> dict[str, str]:
         """The process is running. Does not check dependencies."""
         return {"status": "ok", "version": __version__}
 
-    @app.get("/readyz", tags=["health"])
+    @app.get("/readyz", tags=["health"], dependencies=[Public])
     async def readyz(response: Response) -> dict[str, str]:
         """The process can serve traffic, including its database."""
         if await database_ready(engine):
@@ -122,4 +132,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.status_code = 503
         return {"status": "not_ready", "database": "unavailable"}
 
+    for module in (auth, orgs, members, labs, support):
+        app.include_router(module.router)
     return app

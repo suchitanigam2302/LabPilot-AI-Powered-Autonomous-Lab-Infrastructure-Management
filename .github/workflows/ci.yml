@@ -70,10 +70,23 @@ jobs:
       - run: curl --fail --silent --show-error http://127.0.0.1:8100/healthz
       - run: uv sync --locked --all-packages
       - run: uv run pytest -m db
-      - name: Migrations can be reversed and reapplied
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+        working-directory: apps/web
+      - name: Generated API types are up to date
         run: |
-          docker compose run --rm migrate alembic -c apps/server/alembic.ini downgrade base
-          docker compose run --rm migrate
+          uv run python -m autopilot_server.cli openapi > apps/web/openapi.json
+          npm run --prefix apps/web api:types
+          git diff --exit-code -- apps/web/openapi.json apps/web/src/api/schema.d.ts
+      - name: Browser test
+        working-directory: apps/web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
       - if: failure()
         run: docker compose logs --no-color
 

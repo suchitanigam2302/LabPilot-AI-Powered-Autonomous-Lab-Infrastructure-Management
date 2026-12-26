@@ -41,8 +41,8 @@ Errors use `application/problem+json` (RFC 9457):
 
 | Status | Example codes |
 |---|---|
-| 401 | `not_authenticated`, `session_expired`, `credential_revoked` |
-| 403 | `permission_denied`, `approval_not_allowed`, `reauthentication_required`, `maintenance_disabled`, `monitoring_disabled`, `ai_disabled` |
+| 401 | `not_authenticated`, `session_expired`, `credential_revoked`, `mfa_required`, `invalid_credentials` |
+| 403 | `permission_denied`, `approval_not_allowed`, `reauthentication_required`, `mfa_setup_required`, `csrf_failed`, `origin_not_allowed`, `organization_suspended`, `maintenance_disabled`, `monitoring_disabled`, `ai_disabled` |
 | 404 | `not_found`; also used for resources outside the caller's scope |
 | 409 | `invalid_state`, `duplicate_request`, `identity_conflict`, `idempotency_conflict` |
 | 422 | `validation_failed`, with a list of fields |
@@ -58,19 +58,30 @@ Paths below `/orgs/{org_id}` are written as `…`. The organization is always ex
 |---|---|---|
 | `POST /api/v1/auth/login` | – | Start a session; throttled by account and IP |
 | `POST /api/v1/auth/logout` | signed in | Revoke the session |
-| `POST /api/v1/auth/reauthenticate` | signed in | Confirm the password before a high-risk approval |
+| `POST /api/v1/auth/reauthenticate` | signed in | Confirm the password before a sensitive change |
+| `POST /api/v1/auth/register` | – | Create an account; closed unless `OPEN_REGISTRATION` is on |
+| `POST /api/v1/auth/mfa/verify` | password accepted | Finish signing in with a code or recovery code |
+| `POST /api/v1/me/mfa/setup`, `/enable`, `/disable`, `/recovery-codes` | signed in | Manage two-step verification; requires a recent password confirmation |
+| `PUT /api/v1/me/password` | signed in | Change the password and sign out other devices |
+| `GET, DELETE /api/v1/me/sessions[/{id}]`, `POST …/revoke-others` | signed in | Review and end sessions |
 | `GET /api/v1/me` | signed in | Profile, organizations, roles, CSRF token |
-| `POST /api/v1/invitations/accept` | – | Accept an invitation and set a password |
+| `POST /api/v1/invitations/accept` | – | Accept an invitation, creating an account if needed |
+| `POST /api/v1/invitations/preview` | – | Show what an invitation is for |
+| `POST /api/v1/orgs` | signed in, with two-step verification | Create an organization; closed unless `OPEN_REGISTRATION` is on |
+| `POST, GET /api/v1/support/requests` | support staff | Ask for access, and see your own requests |
 | `GET, PATCH …` | viewer, org_admin | Read or update organization settings |
 | `GET …/members` | org_admin | List people and roles |
-| `POST …/invitations` | org_admin | Invite a person with a role and scope |
+| `POST …/invitations` | org_admin | Invite a person with a role and scope; the link is shown once |
+| `GET …/invitations`, `DELETE …/invitations/{id}` | org_admin | List or withdraw open invitations |
+| `GET …/support-access` | org_admin | List support requests |
+| `POST …/support-access/{id}/approve`, `/deny`, `/revoke` | org_admin | Decide on or end support access |
 | `PUT, DELETE …/members/{user_id}/roles` | org_admin | Change or remove access |
 | `PUT …/maintenance` | org_admin | Turn the maintenance switch on or off; requires a reason |
 | `PUT …/monitoring` | org_admin | Turn all monitoring on or off; requires a reason |
 | `GET, PUT …/process-monitoring` | org_admin | Turn on or off and select catalog keys; requires a reason |
 | `GET …/process-catalog` | org_admin | Processes that may be selected, with explanations |
 | `PUT …/ai-settings` | org_admin | Turn AI diagnosis on or off and set the daily limit; requires a reason |
-| `GET …/audit-events` | org_admin | Filter by actor, type, target and date |
+| `GET …/audit-events` | org_admin | Newest first; filter by `event_type` and `actor_id` |
 
 Turning monitoring off:
 
@@ -86,7 +97,9 @@ Turning monitoring off:
 
 A key outside the catalog returns `422`. There is no field for a custom process name. Turning on process monitoring, AI diagnosis or maintenance requires a recent password confirmation. Turning anything **off** never does, so stopping is always quick.
 
-There is no public sign-up in v1. A command-line tool creates an organization and its first administrator.
+**Registration.** `OPEN_REGISTRATION` controls whether anyone can create an account and an organization. It is on in local development and **off by default everywhere else**, because email addresses are not verified yet. With it off, people join by invitation, and an operator command creates an organization and invites its first administrator.
+
+The `maintenance`, `monitoring`, `process-monitoring` and `ai-settings` routes are not implemented yet. Each arrives with the feature it controls, so nobody consents to something that does not exist.
 
 ## 4. Web API: operations
 

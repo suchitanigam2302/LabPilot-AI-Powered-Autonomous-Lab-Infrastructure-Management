@@ -11,5 +11,5 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': api, '/readyz': api },
   },
-  test: { environment: 'happy-dom' },
+  test: { environment: 'happy-dom', include: ['src/**/*.test.tsx'] },
 })

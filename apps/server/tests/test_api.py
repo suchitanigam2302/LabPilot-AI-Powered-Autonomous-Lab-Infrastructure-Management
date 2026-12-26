@@ -2,7 +2,7 @@ from collections.abc import Iterator
 
 import pytest
 from autopilot_server.api.main import create_app
-from autopilot_server.config import Settings
+from autopilot_server.config import ApiSettings
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import PostgresDsn
@@ -11,8 +11,12 @@ from pydantic import PostgresDsn
 def make_app(env: str = "test") -> FastAPI:
     # Port 1 refuses connections, so these tests need no database.
     return create_app(
-        Settings.model_validate(
-            {"app_env": env, "database_url": PostgresDsn("postgresql://u:secret@127.0.0.1:1/x")}
+        ApiSettings.model_validate(
+            {
+                "app_env": env,
+                "database_url": PostgresDsn("postgresql://u:secret@127.0.0.1:1/x"),
+                "app_secret_key": "x" * 32,
+            }
         )
     )
 

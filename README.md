@@ -2,7 +2,7 @@
 
 Monitors computers in college labs, diagnoses problems with AI, and runs approved maintenance actions.
 
-**Status:** Phase 0 (foundation). There are no application features yet. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+**Status:** Phase 1. People can sign in and manage organizations, labs and roles. Monitoring comes next. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Start
 
@@ -23,7 +23,18 @@ On Linux, the first command may need `python3`.
 | MCP server | http://localhost:8100/mcp, health at http://localhost:8100/healthz |
 | PostgreSQL | `localhost:5432`, database `autopilot` |
 
-The web page should say "The API and database are running".
+Then create an account in the web app, turn on two-step verification under your name, and create an organization.
+
+After updating the code, run `python scripts/setup_env.py` again. It adds new settings to `.env` and never changes existing ones.
+
+## Operator commands
+
+```sh
+docker compose run --rm admin --help
+docker compose run --rm admin create-organization --name "North College" --admin-email a@example.com
+docker compose run --rm admin add-support person@example.com
+docker compose run --rm admin reset-mfa person@example.com   # first verify who is asking
+```
 
 ## Develop
 
@@ -36,7 +47,7 @@ uv run ruff format .
 uv run mypy
 uv run lint-imports                     # checks architecture boundaries
 uv run pytest -m "not db"               # no database needed
-uv run pytest -m db                     # needs the containers running
+uv run pytest -m db                     # needs the containers; uses its own test database
 uv run autopilot-agent check            # can the agent run on this computer?
 ```
 
@@ -46,7 +57,18 @@ npm ci
 npm run lint
 npm test
 npm run build
+npx playwright install chromium         # once
+npm run e2e                             # needs the containers running
 ```
+
+After changing the API, update the web app's types:
+
+```sh
+uv run python -m autopilot_server.cli openapi > apps/web/openapi.json
+npm run --prefix apps/web api:types
+```
+
+In Windows PowerShell 5, run the first command in Git Bash. PowerShell's `>` changes the file encoding.
 
 Create a migration by adding a file to `apps/server/migrations/versions`, then apply it with `docker compose run --rm --build migrate`.
 
@@ -71,6 +93,7 @@ Folders containing only a README are reserved for a later phase.
 | "Run python scripts/setup_env.py first" | Create `.env` using that command |
 | A port is already in use | Change it in `.env`, then start again |
 | Password authentication failed | The database keeps the passwords from its first start. If you replaced `.env`, run `docker compose down --volumes`. **This deletes your local database** |
+| Lost your phone and recovery codes | Use the `reset-mfa` command above |
 | Agent readings look wrong in Docker | An agent in a container sees the container, not your computer. Run it directly instead |
 
 ## Rules for contributors

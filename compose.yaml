@@ -45,6 +45,19 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Operator commands: docker compose run --rm admin --help
+  admin:
+    <<: *server
+    profiles: [tools]
+    entrypoint: ["python", "-m", "autopilot_server.cli"]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      WEB_URL: http://localhost:${WEB_PORT:-5173}
+      DATABASE_URL: postgresql://app_migrator:${APP_MIGRATOR_PASSWORD}@postgres:5432/autopilot
+    networks: [data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   api:
     <<: *server
     command: >-
@@ -54,6 +67,11 @@ services:
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql://app_api:${APP_API_PASSWORD}@postgres:5432/autopilot
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?Run python scripts/setup_env.py first}
+      WEB_ORIGINS: '["http://localhost:${WEB_PORT:-5173}", "http://127.0.0.1:${WEB_PORT:-5173}"]'
+      # Development only. Both default to the strict setting elsewhere.
+      OPEN_REGISTRATION: "true"
+      REGISTRATIONS_PER_HOUR_PER_IP: "1000"
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     networks: [data, app]
     depends_on:

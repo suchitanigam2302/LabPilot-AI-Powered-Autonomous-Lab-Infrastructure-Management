@@ -12,3 +12,7 @@ dist/
 *.pem
 *.key
 .DS_Store
+
+# Playwright
+test-results/
+playwright-report/

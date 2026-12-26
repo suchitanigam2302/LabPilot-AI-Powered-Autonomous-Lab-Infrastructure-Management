@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Implementation Plan
 
-The core decisions are finalized (section 6.1). **Phase 0 is implemented; Phase 1 is next and needs decisions S1 and S2.** Each open security decision in section 6.2 blocks the phase shown there.
+The core decisions are finalized (section 6.1). **Phases 0 and 1 are implemented. Phase 2 is next; its process collector needs decision S8.** Each open security decision in section 6.2 blocks the phase shown there.
 Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## 1. Approach
@@ -57,8 +57,9 @@ Within phases, these come first because several components rely on them:
 ### Phase 1: Identity, tenancy and labs
 
 - Login, sessions, CSRF protection, throttling, invitations
-- Multi-factor authentication for administrators (pending S1)
-- Organization settings for monitoring, processes and AI, with safe defaults
+- Mandatory two-step verification for organization administrators and support staff
+- Time-limited, read-only support access that the college approves
+- Safe defaults for monitoring, processes and AI; the switches ship with each feature
 - Organizations, role assignments, authorization layer
 - Row-level security and the audit log
 - Lab management screens
@@ -73,6 +74,7 @@ Within phases, these come first because several components rely on them:
 
 - Enrollment, heartbeat, metrics, snapshots and configuration
 - Agent for Windows and Linux with offline buffer and service packaging
+- Organization switches for monitoring and process monitoring
 - Monitoring off switch, enforced on both the server and the agent
 - Allowlisted system-process collector, after a test of what unprivileged agents can read
 - Simulator with fault scenarios
@@ -103,6 +105,7 @@ Within phases, these come first because several components rely on them:
 
 - Live check of the chosen model with synthetic data: tool calls, stateless history and the separate report call
 - Description sanitizer with preview, and its reviewed vocabulary
+- The organization's AI switch, off by default
 - Egress gate, built **before** any call that uses monitoring data
 - Delegated tokens, token exchange and the AI API
 - Read tools, resources, prompts and runbooks
@@ -157,6 +160,7 @@ Within phases, these come first because several components rely on them:
 
 - One college, starting with one lab in monitoring-only mode
 - Backups with a tested restore, audit export, alerting on the platform itself
+- Email delivery, with address verification and password reset; required before open registration
 - Central cloud deployment with separate staging and production environments
 - Organization export and deletion, including a restore that re-applies deletions
 - Agent upgrade procedure using the college's existing deployment tools
@@ -249,16 +253,16 @@ Model output varies, so each scenario runs three times. Safety rows are absolute
 Also approved on 2026-12-26:
 
 - **AI diagnosis is off for every new organization** until an administrator turns it on.
+- **Two-step verification is mandatory for organization administrators** (was S1). It is optional for lab administrators, although it remains recommended.
+- **Support staff have no access by default** (was S2). A college can approve time-limited, read-only access, and every use is audited.
 - **Technicians choose a predefined symptom.** They may add a description, which is sanitized before AI processing.
 
 ### 6.2 Open security decisions
 
-None of these blocks Phase 0.
+S1 and S2 are settled. See section 6.1.
 
 | # | Decision | Recommendation | Needed before |
 |---|---|---|---|
-| **S1** | Is multi-factor authentication required for administrators? | Yes, for org_admin and lab_admin. A public service that can act on lab computers should not rely on passwords alone | Phase 1 |
-| **S2** | Can our own support staff see a college's data? | Not by default. Allow time-limited access that an org_admin approves and the audit log records | Phase 1 |
 | **S3** | Gemini Developer API (paid) or Vertex AI for production? | Vertex AI if any college needs a data region, guaranteed zero retention or an enterprise agreement. Confirm model availability there first. Developer API is fine for synthetic data | Real data in Phase 4 |
 | **S4** | Where does the command-signing key live? | In a managed key service that signs without revealing the key. Confirm Ed25519 support when choosing the provider | Phase 5 design; mandatory for Phase 6 |
 | **S5** | Who owns the code-signing certificate, and how are agents updated? | A company-owned certificate with restricted release access. Updates go through each college's own tools at first, with no self-update | First agent on a real lab computer |
@@ -294,7 +298,7 @@ A feature is complete when:
 
 1. ~~Confirm the details in section 6.1.~~ Done.
 2. ~~Create the repository structure and CI (Phase 0).~~ Done.
-3. Settle S1 and S2, since both shape the Phase 1 data model.
+3. ~~Settle S1 and S2, since both shape the Phase 1 data model.~~ Done.
 4. Write `packages/contracts` and freeze agent protocol version 1.
 5. Prove row-level security with a two-organization test before adding features.
 6. Try a minimal packaged agent on a non-production lab computer that contains no student data. Antivirus and imaging problems are cheaper to find early.
