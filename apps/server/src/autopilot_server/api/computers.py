@@ -4,11 +4,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
+from autopilot_contracts.ai import Health
 from autopilot_process_catalog import CATALOG
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import RowMapping, text
 
-from autopilot_server.api.deps import OrgAccess, RequireOrg
+from autopilot_server.actions import cancel_open
+from autopilot_server.api.deps import Access, OrgAccess, RequireOrg
 from autopilot_server.api.errors import ApiError, not_found, permission_denied
 from autopilot_server.api.paging import Cursor, Limit, cut
 from autopilot_server.api.schemas import (
@@ -19,7 +21,6 @@ from autopilot_server.api.schemas import (
     DiagnosticReport,
     EnrollmentToken,
     Finding,
-    Health,
     HealthCount,
     LatestMetrics,
     MetricPoint,
@@ -36,7 +37,7 @@ from autopilot_server.health import CONDITIONS
 from autopilot_server.security import digest, new_token
 
 router = APIRouter(prefix="/api/v1/orgs/{org_id}", tags=["computers"])
-# Routes narrow this to the caller's labs through _visible(), access.lab() or _load().
+# Routes narrow this to the caller's labs through visible(), access.lab() or load_computer().
 Reader = Annotated[
     OrgAccess, Depends(RequireOrg(Permission.COMPUTERS_READ, any_lab=True), scope="function")
 ]
@@ -45,6 +46,7 @@ Reader = Annotated[
 COMPUTERS = """
     SELECT c.id, c.lab_id, l.name AS lab_name, c.hostname, c.display_name, c.os_family,
         c.os_version, c.agent_version, c.last_seen_at, c.boot_time, c.created_at,
+        c.executor_version, c.executor_seen_at,
         m.ts, m.cpu_percent, m.memory_percent, m.disk_max_percent, m.volumes,
         CASE
             WHEN NOT o.monitoring_enabled THEN 'monitoring_off'
@@ -73,26 +75,30 @@ COMPUTERS = """
 """
 
 
-def _visible(access: OrgAccess) -> dict[str, Any]:
+def visible(access: Access) -> dict[str, Any]:
     return {"all_labs": access.org_role is not None, "lab_ids": list(access.lab_roles)}
 
 
-def _view(row: RowMapping, access: OrgAccess) -> dict[str, Any]:
+def _view(row: RowMapping, access: Access) -> dict[str, Any]:
     names = ("cpu_percent", "memory_percent", "disk_max_percent")
+    role = access.role_in(row["lab_id"])
     return {
         **row,
         "name": row["display_name"] or row["hostname"],
         "latest": LatestMetrics(ts=row["ts"], **{n: row[n] for n in names}) if row["ts"] else None,
-        "can_manage": allows(access.role_in(row["lab_id"]), Permission.COMPUTERS_MANAGE),
+        "can_manage": allows(role, Permission.COMPUTERS_MANAGE),
+        "can_request_actions": allows(role, Permission.ACTIONS_REQUEST),
     }
 
 
-async def _load(access: OrgAccess, computer_id: UUID, *, manage: bool = False) -> dict[str, Any]:
+async def load_computer(
+    access: Access, computer_id: UUID, *, manage: bool = False
+) -> dict[str, Any]:
     """Load a computer the caller may use. Others look nonexistent."""
     row = (
         (
             await access.conn.execute(
-                text(f"{COMPUTERS} AND c.id = :id"), {**_visible(access), "id": computer_id}
+                text(f"{COMPUTERS} AND c.id = :id"), {**visible(access), "id": computer_id}
             )
         )
         .mappings()
@@ -111,7 +117,7 @@ async def overview(access: Reader) -> list[HealthCount]:
     """How many of the caller's computers are in each state."""
     rows = await access.conn.execute(
         text(f"SELECT health, count(*) FROM ({COMPUTERS}) x GROUP BY health ORDER BY health"),  # noqa: S608
-        _visible(access),
+        visible(access),
     )
     return [HealthCount(health=health, count=count) for health, count in rows]
 
@@ -139,7 +145,7 @@ async def list_computers(
                 """  # noqa: S608
             ),
             {
-                **_visible(access),
+                **visible(access),
                 "lab": lab_id,
                 "health": health,
                 "q": q,
@@ -154,7 +160,7 @@ async def list_computers(
     )
 
 
-async def _findings(access: OrgAccess, computer_id: UUID) -> list[Finding]:
+async def _findings(access: Access, computer_id: UUID) -> list[Finding]:
     """Open findings first, then those that ended in the last week."""
     rows = await access.conn.execute(
         text(
@@ -178,9 +184,8 @@ async def _findings(access: OrgAccess, computer_id: UUID) -> list[Finding]:
     ]
 
 
-@router.get("/computers/{computer_id}")
-async def get_computer(computer_id: UUID, access: Reader) -> ComputerDetail:
-    view = await _load(access, computer_id)
+async def load_detail(access: Access, computer_id: UUID) -> ComputerDetail:
+    view = await load_computer(access, computer_id)
     snapshots = {
         row.kind: row
         for row in await access.conn.execute(
@@ -206,12 +211,17 @@ async def get_computer(computer_id: UUID, access: Reader) -> ComputerDetail:
     )
 
 
+@router.get("/computers/{computer_id}")
+async def get_computer(computer_id: UUID, access: Reader) -> ComputerDetail:
+    return await load_detail(access, computer_id)
+
+
 @router.patch("/computers/{computer_id}")
 async def update_computer(
     computer_id: UUID, body: UpdateComputerRequest, access: Reader
 ) -> ComputerDetail:
     """Rename a computer or move it to another lab."""
-    before = await _load(access, computer_id, manage=True)
+    before = await load_computer(access, computer_id, manage=True)
     changes: dict[str, Any] = {}
     if body.display_name is not None and (body.display_name or None) != before["display_name"]:
         changes["display_name"] = body.display_name or None
@@ -238,13 +248,13 @@ async def update_computer(
             before={name: before[name] for name in changes},
             after=changes,
         )
-    return await get_computer(computer_id, access)
+    return await load_detail(access, computer_id)
 
 
 @router.post("/computers/{computer_id}/retire", status_code=204)
 async def retire_computer(computer_id: UUID, access: Reader) -> None:
     """Stop monitoring a computer. Its credential stops working at once."""
-    computer = await _load(access, computer_id, manage=True)
+    computer = await load_computer(access, computer_id, manage=True)
     for statement in (
         "UPDATE computers SET status = 'retired', updated_at = now() WHERE id = :id",
         "UPDATE agent_credentials SET revoked_at = now() "
@@ -254,6 +264,7 @@ async def retire_computer(computer_id: UUID, access: Reader) -> None:
         "DELETE FROM computer_snapshots WHERE computer_id = :id",
     ):
         await access.conn.execute(text(statement), {"id": computer_id})
+    await cancel_open(access.conn, access.actor, "computer_retired", computer_id=computer_id)
     await access.record("computer.retired", "computer", computer_id, name=computer["name"])
 
 
@@ -284,7 +295,7 @@ HOURLY_POINTS = """
 @router.get("/computers/{computer_id}/metrics")
 async def get_metrics(computer_id: UUID, access: Reader, period: Period = "24h") -> MetricSeries:
     """Averages over time. Gaps are left out rather than filled."""
-    await _load(access, computer_id)
+    await load_computer(access, computer_id)
     length, step, hourly = PERIODS[period]
     end = datetime.now(UTC)
     rows = await access.conn.execute(
@@ -307,10 +318,8 @@ METRIC_NAMES = {
 }
 
 
-@router.get("/computers/{computer_id}/diagnostic-report")
-async def diagnostic_report(computer_id: UUID, access: Reader) -> DiagnosticReport:
-    """Explain a computer's condition from fixed rules. No AI is involved."""
-    computer = await get_computer(computer_id, access)
+async def build_report(access: Access, computer_id: UUID) -> DiagnosticReport:
+    computer = await load_detail(access, computer_id)
     summaries = []
     samples = 0
     for column, title in METRIC_NAMES.items():
@@ -369,6 +378,12 @@ async def diagnostic_report(computer_id: UUID, access: Reader) -> DiagnosticRepo
         coverage_percent=coverage,
         limitations=limitations,
     )
+
+
+@router.get("/computers/{computer_id}/diagnostic-report")
+async def diagnostic_report(computer_id: UUID, access: Reader) -> DiagnosticReport:
+    """Explain a computer's condition from fixed rules. No AI is involved."""
+    return await build_report(access, computer_id)
 
 
 # --- Enrollment tokens ---

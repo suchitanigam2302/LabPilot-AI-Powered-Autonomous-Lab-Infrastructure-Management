@@ -1,10 +1,11 @@
 import time
+from typing import Any
 from uuid import uuid4
 
 import pyotp
 import pytest
 from autopilot_server import security
-from autopilot_server.authz import PERMISSIONS, SUPPORT_ROLE, Permission, Role
+from autopilot_server.authz import PERMISSIONS, SUPPORT_ROLE, Permission, Role, may_approve
 from cryptography.exceptions import InvalidTag
 
 
@@ -43,12 +44,31 @@ def test_totp_allows_one_step_of_drift_only() -> None:
 
 
 def test_role_permissions_match_the_approved_table() -> None:
-    read = {Permission.ORG_READ, Permission.LABS_READ, Permission.COMPUTERS_READ}
+    read = {
+        Permission.ORG_READ,
+        Permission.LABS_READ,
+        Permission.COMPUTERS_READ,
+        Permission.ACTIONS_READ,
+    }
+    request = read | {Permission.ACTIONS_REQUEST, Permission.MCP_USE}
     assert PERMISSIONS[Role.VIEWER] == read
-    assert PERMISSIONS[Role.TECHNICIAN] == read
-    assert PERMISSIONS[Role.LAB_ADMIN] == read | {
+    assert PERMISSIONS[Role.TECHNICIAN] == request
+    assert PERMISSIONS[Role.LAB_ADMIN] == request | {
         Permission.LABS_UPDATE,
         Permission.COMPUTERS_MANAGE,
     }
     assert PERMISSIONS[Role.ORG_ADMIN] == set(Permission)
     assert SUPPORT_ROLE is Role.VIEWER
+
+
+@pytest.mark.parametrize(
+    ("risk", "approvers"),
+    [
+        ("low", {"technician", "lab_admin", "org_admin"}),
+        ("medium", {"lab_admin", "org_admin"}),
+        ("high", {"org_admin"}),
+    ],
+)
+def test_who_may_approve_each_risk(risk: Any, approvers: set[str]) -> None:
+    assert {role for role in Role if may_approve(role, risk)} == approvers
+    assert not may_approve(None, risk)

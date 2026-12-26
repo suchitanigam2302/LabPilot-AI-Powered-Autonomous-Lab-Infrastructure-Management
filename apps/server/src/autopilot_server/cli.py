@@ -85,6 +85,8 @@ def print_openapi() -> None:
         app_env="development",
         database_url="postgresql://unused@127.0.0.1/unused",
         app_secret_key=SecretStr("x" * 32),
+        token_signing_secret=SecretStr("x" * 32),
+        mcp_service_secret=SecretStr("x" * 32),
     )
     print(json.dumps(create_app(settings).openapi(), indent=2, sort_keys=True))
 

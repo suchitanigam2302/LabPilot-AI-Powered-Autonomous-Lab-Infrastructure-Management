@@ -31,7 +31,8 @@ MAX_OWNED_ORGANIZATIONS = 5
 SELECT_ORGANIZATION = text(
     """
     SELECT id, name, slug, monitoring_enabled, process_monitoring_enabled,
-        ai_diagnosis_enabled, maintenance_enabled, created_at
+        ai_diagnosis_enabled, maintenance_enabled, require_distinct_approver,
+        mcp_access_enabled, created_at
     FROM organizations WHERE id = :id
     """
 )

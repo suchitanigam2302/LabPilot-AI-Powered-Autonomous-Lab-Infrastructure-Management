@@ -7,6 +7,7 @@ import { ActionButton, Button, Field, Form, Loaded, Notice, Section, Select, Tab
 import { formatAgo, formatBytes, formatPercent, formatTime } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
 import { usePolling } from '../lib/usePolling'
+import { ComputerMaintenance } from './Maintenance'
 import { useOrganization } from './Organization'
 
 type Detail = Schemas['ComputerDetail']
@@ -204,6 +205,7 @@ export function Computer() {
                   ['Last seen', formatAgo(computer.last_seen_at)],
                   ['Last started', computer.boot_time ? formatTime(computer.boot_time) : 'Not reported yet'],
                   ['Agent version', computer.agent_version],
+                  ['Maintenance program', computer.executor_version ?? 'Not installed'],
                 ].map(([name, value]) => (
                   <div key={name}>
                     <dt>{name}</dt>
@@ -259,6 +261,7 @@ export function Computer() {
                   </Table>
                 </Section>
               )}
+              <ComputerMaintenance computer={computer} />
               {computer.can_manage && <Manage computer={computer} reload={detail.reload} />}
             </>
           )

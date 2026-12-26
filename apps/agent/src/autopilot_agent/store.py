@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 from autopilot_contracts import MAX_SAMPLE_AGE_HOURS, Sample
@@ -29,6 +30,8 @@ class Identity(BaseModel):
     server_url: str
     computer_id: str
     credential: str
+    # Read by the executor's installer. Missing in enrollments made before Phase 3.
+    org_id: str | None = None
 
     @staticmethod
     def path(folder: Path) -> Path:
@@ -81,6 +84,7 @@ class Buffer:
             db.execute("PRAGMA secure_delete = ON")
             db.execute("CREATE TABLE IF NOT EXISTS samples (ts TEXT PRIMARY KEY, body TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, body TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS reported (event TEXT PRIMARY KEY, at INTEGER)")
         except sqlite3.DatabaseError:
             db.close()
             raise
@@ -118,6 +122,15 @@ class Buffer:
         self._db.execute(
             "INSERT OR REPLACE INTO settings VALUES (1, ?)", (settings.model_dump_json(),)
         )
+
+    def was_reported(self, event: str) -> bool:
+        found = self._db.execute("SELECT 1 FROM reported WHERE event = ?", (event,))
+        return found.fetchone() is not None
+
+    def mark_reported(self, event: str) -> None:
+        now = int(time.time())
+        self._db.execute("INSERT OR REPLACE INTO reported VALUES (?, ?)", (event, now))
+        self._db.execute("DELETE FROM reported WHERE at < ?", (now - 30 * 86400,))
 
     def close(self) -> None:
         self._db.close()

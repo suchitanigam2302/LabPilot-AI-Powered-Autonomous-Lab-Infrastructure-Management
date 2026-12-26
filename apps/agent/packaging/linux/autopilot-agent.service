@@ -19,6 +19,8 @@ CPUQuota=20%
 NoNewPrivileges=true
 CapabilityBoundingSet=
 ProtectSystem=strict
+# Exists only where the separate maintenance program is installed.
+ReadWritePaths=-/var/lib/autopilot-exchange/inbox
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true

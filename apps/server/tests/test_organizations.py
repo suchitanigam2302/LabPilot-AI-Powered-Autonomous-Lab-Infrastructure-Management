@@ -81,6 +81,31 @@ MATRIX: list[tuple[str, str, Any, tuple[int, int, int, int]]] = [
         {"enabled": True, "process_keys": ["os_update"], "reason": "Test"},
         (403, 403, 403, 200),
     ),
+    ("GET", "/maintenance", None, (403, 403, 403, 200)),
+    ("PUT", "/maintenance", {"enabled": True, "reason": "Test"}, (403, 403, 403, 200)),
+    (
+        "PUT",
+        "/action-policies/refresh_inventory",
+        {"enabled": True, "reason": "Test"},
+        (403, 403, 403, 200),
+    ),
+    ("GET", "/computers/{pc}/available-actions", None, (200, 200, 200, 200)),
+    ("GET", "/action-requests", None, (200, 200, 200, 200)),
+    # The first person allowed creates it; the others find it already open.
+    (
+        "POST",
+        "/computers/{pc}/action-requests",
+        {"action_key": "refresh_inventory", "reason": "Test"},
+        (403, 201, 409, 409),
+    ),
+    ("PUT", "/mcp-access", {"enabled": True, "reason": "Test"}, (403, 403, 403, 200)),
+    ("GET", "/mcp-sessions", None, (403, 200, 200, 200)),
+    (
+        "POST",
+        "/mcp-sessions",
+        {"label": "Laptop", "scopes": ["computers:read"]},
+        (403, 201, 201, 201),
+    ),
     ("POST", "/computers/{pc}/retire", None, (403, 403, 204, 404)),
     ("DELETE", "/labs/{lab}", None, (403, 403, 403, 204)),
 ]
@@ -95,7 +120,9 @@ def test_role_matrix(world: Any) -> None:
         college.admin,
     ]
     lab = college.add_lab("Lab A")
-    computer = world.device(college, lab).id
+    device = world.device(college, lab)
+    device.heartbeat(executor=True)
+    computer = device.id
     for method, path, body, expected in MATRIX:
         target = college.path + path.replace("{lab}", lab).replace("{pc}", computer)
         actual = tuple(person.call(method, target, body).status_code for person in people)
@@ -182,7 +209,7 @@ def test_ended_invitations_are_refused(world: Any, change: str) -> None:
     created = college.admin.post(
         f"{college.path}/invitations", {"email": "new@example.com", "role": "viewer"}
     ).json()
-    world.sql(f"UPDATE invitations SET {change} WHERE id = $1::uuid", created["id"])  # noqa: S608
+    world.sql(f"UPDATE invitations SET {change} WHERE id = $1::uuid", created["id"])
     response = world.person().post("/invitations/preview", {"token": created["token"]})
     assert code_of(response) == (404, "invitation_invalid")
 

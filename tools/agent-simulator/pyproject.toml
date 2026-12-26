@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Simulated lab computers for development and load tests"
 requires-python = ">=3.12"
 dependencies = [
+  "autopilot-action-catalog",
   "autopilot-contracts",
   "httpx>=0.29,<1",
 ]
@@ -12,6 +13,7 @@ dependencies = [
 autopilot-simulator = "autopilot_simulator:main"
 
 [tool.uv.sources]
+autopilot-action-catalog = { workspace = true }
 autopilot-contracts = { workspace = true }
 
 [build-system]

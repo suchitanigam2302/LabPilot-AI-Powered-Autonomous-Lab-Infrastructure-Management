@@ -46,6 +46,535 @@
         "title": "AcceptInvitationRequest",
         "type": "object"
       },
+      "ActionDecision": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by_name": {
+            "title": "By Name",
+            "type": "string"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "decision": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "self_approved": {
+            "title": "Self Approved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "decision",
+          "by_name",
+          "role",
+          "self_approved",
+          "comment",
+          "at"
+        ],
+        "title": "ActionDecision",
+        "type": "object"
+      },
+      "ActionEvent": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_type": {
+            "title": "Actor Type",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "occurred_at",
+          "event_type",
+          "actor_type",
+          "actor_name",
+          "data"
+        ],
+        "title": "ActionEvent",
+        "type": "object"
+      },
+      "ActionPolicy": {
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "approver": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_key",
+          "title",
+          "effect",
+          "risk",
+          "approver",
+          "enabled"
+        ],
+        "title": "ActionPolicy",
+        "type": "object"
+      },
+      "ActionPolicyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "reason"
+        ],
+        "title": "ActionPolicyRequest",
+        "type": "object"
+      },
+      "ActionRequest": {
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "approval_blocked_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "role",
+                  "own_request"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Blocked By"
+          },
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "can_cancel": {
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
+          "can_reject": {
+            "title": "Can Reject",
+            "type": "boolean"
+          },
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "computer_name": {
+            "title": "Computer Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "lab_name": {
+            "title": "Lab Name",
+            "type": "string"
+          },
+          "needs_password": {
+            "title": "Needs Password",
+            "type": "boolean"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_hash": {
+            "title": "Request Hash",
+            "type": "string"
+          },
+          "requested_by_name": {
+            "title": "Requested By Name",
+            "type": "string"
+          },
+          "requester_type": {
+            "enum": [
+              "user",
+              "ai"
+            ],
+            "title": "Requester Type",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending_approval",
+              "approved",
+              "rejected",
+              "cancelled",
+              "expired",
+              "dispatched",
+              "running",
+              "succeeded",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "computer_id",
+          "computer_name",
+          "lab_id",
+          "lab_name",
+          "action_key",
+          "title",
+          "effect",
+          "risk",
+          "params",
+          "reason",
+          "status",
+          "request_hash",
+          "requester_type",
+          "requested_by_name",
+          "created_at",
+          "updated_at",
+          "expires_at",
+          "result",
+          "can_approve",
+          "can_reject",
+          "can_cancel",
+          "approval_blocked_by",
+          "needs_password"
+        ],
+        "title": "ActionRequest",
+        "type": "object"
+      },
+      "ActionRequestDetail": {
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "approval_blocked_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "role",
+                  "own_request"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Blocked By"
+          },
+          "can_approve": {
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "can_cancel": {
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
+          "can_reject": {
+            "title": "Can Reject",
+            "type": "boolean"
+          },
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "computer_name": {
+            "title": "Computer Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ActionEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "lab_name": {
+            "title": "Lab Name",
+            "type": "string"
+          },
+          "needs_password": {
+            "title": "Needs Password",
+            "type": "boolean"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_hash": {
+            "title": "Request Hash",
+            "type": "string"
+          },
+          "requested_by_name": {
+            "title": "Requested By Name",
+            "type": "string"
+          },
+          "requester_type": {
+            "enum": [
+              "user",
+              "ai"
+            ],
+            "title": "Requester Type",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending_approval",
+              "approved",
+              "rejected",
+              "cancelled",
+              "expired",
+              "dispatched",
+              "running",
+              "succeeded",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "computer_id",
+          "computer_name",
+          "lab_id",
+          "lab_name",
+          "action_key",
+          "title",
+          "effect",
+          "risk",
+          "params",
+          "reason",
+          "status",
+          "request_hash",
+          "requester_type",
+          "requested_by_name",
+          "created_at",
+          "updated_at",
+          "expires_at",
+          "result",
+          "can_approve",
+          "can_reject",
+          "can_cancel",
+          "approval_blocked_by",
+          "needs_password",
+          "decision",
+          "events"
+        ],
+        "title": "ActionRequestDetail",
+        "type": "object"
+      },
       "AgentConfig": {
         "properties": {
           "heartbeat_seconds": {
@@ -72,6 +601,1058 @@
           }
         },
         "title": "AgentConfig",
+        "type": "object"
+      },
+      "AiAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "approved_by": {
+            "title": "Approved By",
+            "type": "string"
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "params_schema": {
+            "additionalProperties": true,
+            "title": "Params Schema",
+            "type": "object"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_key",
+          "title",
+          "effect",
+          "risk",
+          "approved_by",
+          "params_schema"
+        ],
+        "title": "AiAction",
+        "type": "object"
+      },
+      "AiActionHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/AiActionRequest"
+            },
+            "title": "Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "title": "AiActionHistory",
+        "type": "object"
+      },
+      "AiActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "created_seconds_ago": {
+            "title": "Created Seconds Ago",
+            "type": "integer"
+          },
+          "proposed_by": {
+            "enum": [
+              "person",
+              "ai"
+            ],
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "result_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Code"
+          },
+          "result_metrics": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Result Metrics",
+            "type": "object"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending_approval",
+              "approved",
+              "rejected",
+              "cancelled",
+              "expired",
+              "dispatched",
+              "running",
+              "succeeded",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "computer_id",
+          "action_key",
+          "risk",
+          "status",
+          "proposed_by",
+          "created_seconds_ago",
+          "result_code",
+          "result_metrics"
+        ],
+        "title": "AiActionRequest",
+        "type": "object"
+      },
+      "AiActions": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AiAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "blocked_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "monitoring_disabled",
+                  "maintenance_disabled",
+                  "executor_not_installed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked By"
+          }
+        },
+        "required": [
+          "blocked_by",
+          "actions"
+        ],
+        "title": "AiActions",
+        "type": "object"
+      },
+      "AiComparedMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "lab_median": {
+            "title": "Lab Median",
+            "type": "number"
+          },
+          "metric": {
+            "enum": [
+              "cpu",
+              "memory",
+              "disk"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "this_computer": {
+            "title": "This Computer",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "this_computer",
+          "lab_median"
+        ],
+        "title": "AiComparedMetric",
+        "type": "object"
+      },
+      "AiComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "compared_computers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compared Computers"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/AiComparedMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "compared_computers",
+          "metrics"
+        ],
+        "title": "AiComparison",
+        "type": "object"
+      },
+      "AiComputer": {
+        "additionalProperties": false,
+        "properties": {
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "warning",
+              "critical",
+              "offline",
+              "waiting",
+              "monitoring_off"
+            ],
+            "title": "Health",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "observed_seconds_ago": {
+            "title": "Observed Seconds Ago",
+            "type": "integer"
+          },
+          "os_family": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os Family",
+            "type": "string"
+          }
+        },
+        "required": [
+          "computer_id",
+          "lab_id",
+          "os_family",
+          "health",
+          "observed_seconds_ago"
+        ],
+        "title": "AiComputer",
+        "type": "object"
+      },
+      "AiComputerSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "cpu_cores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Cores"
+          },
+          "drives": {
+            "items": {
+              "$ref": "#/components/schemas/AiDrive"
+            },
+            "title": "Drives",
+            "type": "array"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "warning",
+              "critical",
+              "offline",
+              "waiting",
+              "monitoring_off"
+            ],
+            "title": "Health",
+            "type": "string"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maintenance_ready": {
+            "title": "Maintenance Ready",
+            "type": "boolean"
+          },
+          "memory_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Bytes"
+          },
+          "observed_seconds_ago": {
+            "title": "Observed Seconds Ago",
+            "type": "integer"
+          },
+          "open_findings": {
+            "items": {
+              "$ref": "#/components/schemas/AiFinding"
+            },
+            "title": "Open Findings",
+            "type": "array"
+          },
+          "os": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os"
+          },
+          "os_family": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os Family",
+            "type": "string"
+          },
+          "uptime_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uptime Seconds"
+          }
+        },
+        "required": [
+          "computer_id",
+          "lab_id",
+          "os_family",
+          "health",
+          "observed_seconds_ago",
+          "os",
+          "cpu_cores",
+          "memory_bytes",
+          "uptime_seconds",
+          "maintenance_ready",
+          "latest",
+          "drives",
+          "open_findings"
+        ],
+        "title": "AiComputerSummary",
+        "type": "object"
+      },
+      "AiComputers": {
+        "additionalProperties": false,
+        "properties": {
+          "computers": {
+            "items": {
+              "$ref": "#/components/schemas/AiComputer"
+            },
+            "title": "Computers",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "computers",
+          "next_cursor"
+        ],
+        "title": "AiComputers",
+        "type": "object"
+      },
+      "AiDrive": {
+        "additionalProperties": false,
+        "properties": {
+          "drive": {
+            "title": "Drive",
+            "type": "string"
+          },
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "drive",
+          "total_bytes",
+          "free_bytes"
+        ],
+        "title": "AiDrive",
+        "type": "object"
+      },
+      "AiFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "opened_seconds_ago": {
+            "title": "Opened Seconds Ago",
+            "type": "integer"
+          },
+          "resolved_seconds_ago": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Seconds Ago"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "severity",
+          "value",
+          "explanation",
+          "steps",
+          "opened_seconds_ago",
+          "resolved_seconds_ago"
+        ],
+        "title": "AiFinding",
+        "type": "object"
+      },
+      "AiLab": {
+        "additionalProperties": false,
+        "properties": {
+          "computer_count": {
+            "title": "Computer Count",
+            "type": "integer"
+          },
+          "computers_by_health": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "healthy",
+                "warning",
+                "critical",
+                "offline",
+                "waiting",
+                "monitoring_off"
+              ]
+            },
+            "title": "Computers By Health",
+            "type": "object"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lab_id",
+          "computer_count",
+          "computers_by_health"
+        ],
+        "title": "AiLab",
+        "type": "object"
+      },
+      "AiLabDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "computer_count": {
+            "title": "Computer Count",
+            "type": "integer"
+          },
+          "computers_by_health": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "healthy",
+                "warning",
+                "critical",
+                "offline",
+                "waiting",
+                "monitoring_off"
+              ]
+            },
+            "title": "Computers By Health",
+            "type": "object"
+          },
+          "lab_id": {
+            "format": "uuid",
+            "title": "Lab Id",
+            "type": "string"
+          },
+          "open_problems": {
+            "items": {
+              "$ref": "#/components/schemas/AiProblemCount"
+            },
+            "title": "Open Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lab_id",
+          "computer_count",
+          "computers_by_health",
+          "open_problems"
+        ],
+        "title": "AiLabDetail",
+        "type": "object"
+      },
+      "AiMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "average_percent": {
+            "title": "Average Percent",
+            "type": "number"
+          },
+          "highest_percent": {
+            "title": "Highest Percent",
+            "type": "number"
+          },
+          "metric": {
+            "enum": [
+              "cpu",
+              "memory",
+              "disk"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "p95_percent": {
+            "title": "P95 Percent",
+            "type": "number"
+          },
+          "sample_count": {
+            "title": "Sample Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "metric",
+          "average_percent",
+          "p95_percent",
+          "highest_percent",
+          "sample_count"
+        ],
+        "title": "AiMetric",
+        "type": "object"
+      },
+      "AiMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/AiMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "window": {
+            "enum": [
+              "1h",
+              "6h",
+              "24h",
+              "7d"
+            ],
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "window",
+          "metrics"
+        ],
+        "title": "AiMetrics",
+        "type": "object"
+      },
+      "AiProblemCount": {
+        "additionalProperties": false,
+        "properties": {
+          "computer_count": {
+            "title": "Computer Count",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "severity",
+          "computer_count"
+        ],
+        "title": "AiProblemCount",
+        "type": "object"
+      },
+      "AiProcess": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Percent"
+          },
+          "memory_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Bytes"
+          },
+          "process_key": {
+            "title": "Process Key",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "stopped",
+              "disabled",
+              "not_installed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "process_key",
+          "title",
+          "state",
+          "cpu_percent",
+          "memory_bytes"
+        ],
+        "title": "AiProcess",
+        "type": "object"
+      },
+      "AiProcesses": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "observed_seconds_ago": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Seconds Ago"
+          },
+          "processes": {
+            "items": {
+              "$ref": "#/components/schemas/AiProcess"
+            },
+            "title": "Processes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "observed_seconds_ago",
+          "processes"
+        ],
+        "title": "AiProcesses",
+        "type": "object"
+      },
+      "AiProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "already_open": {
+            "title": "Already Open",
+            "type": "boolean"
+          },
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "created_seconds_ago": {
+            "title": "Created Seconds Ago",
+            "type": "integer"
+          },
+          "note": {
+            "default": "Nothing has run. A person must approve this in the web app.",
+            "title": "Note",
+            "type": "string"
+          },
+          "proposed_by": {
+            "enum": [
+              "person",
+              "ai"
+            ],
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "result_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Code"
+          },
+          "result_metrics": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Result Metrics",
+            "type": "object"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending_approval",
+              "approved",
+              "rejected",
+              "cancelled",
+              "expired",
+              "dispatched",
+              "running",
+              "succeeded",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "computer_id",
+          "action_key",
+          "risk",
+          "status",
+          "proposed_by",
+          "created_seconds_ago",
+          "result_code",
+          "result_metrics",
+          "already_open"
+        ],
+        "title": "AiProposal",
+        "type": "object"
+      },
+      "AiReading": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Percent"
+          },
+          "disk_max_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk Max Percent"
+          },
+          "memory_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Percent"
+          },
+          "observed_seconds_ago": {
+            "title": "Observed Seconds Ago",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cpu_percent",
+          "memory_percent",
+          "disk_max_percent",
+          "observed_seconds_ago"
+        ],
+        "title": "AiReading",
+        "type": "object"
+      },
+      "AiReport": {
+        "additionalProperties": false,
+        "properties": {
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "coverage_percent": {
+            "title": "Coverage Percent",
+            "type": "integer"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "warning",
+              "critical",
+              "offline",
+              "waiting",
+              "monitoring_off"
+            ],
+            "title": "Health",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/AiMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "open_findings": {
+            "items": {
+              "$ref": "#/components/schemas/AiFinding"
+            },
+            "title": "Open Findings",
+            "type": "array"
+          },
+          "recent_findings": {
+            "items": {
+              "$ref": "#/components/schemas/AiFinding"
+            },
+            "title": "Recent Findings",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "computer_id",
+          "health",
+          "summary",
+          "open_findings",
+          "recent_findings",
+          "metrics",
+          "coverage_percent",
+          "limitations"
+        ],
+        "title": "AiReport",
+        "type": "object"
+      },
+      "ApproveActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "comment": {
+            "default": "",
+            "maxLength": 500,
+            "minLength": 0,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Comment",
+            "type": "string"
+          },
+          "request_hash": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Request Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_hash"
+        ],
+        "title": "ApproveActionRequest",
         "type": "object"
       },
       "ApproveSupportRequest": {
@@ -199,6 +1780,54 @@
         "title": "AuditEvent",
         "type": "object"
       },
+      "AvailableAction": {
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "approver": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "params_schema": {
+            "additionalProperties": true,
+            "title": "Params Schema",
+            "type": "object"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action_key",
+          "version",
+          "title",
+          "effect",
+          "risk",
+          "approver",
+          "params_schema"
+        ],
+        "title": "AvailableAction",
+        "type": "object"
+      },
       "CatalogEntry": {
         "properties": {
           "key": {
@@ -254,6 +1883,90 @@
         "title": "ChangePasswordRequest",
         "type": "object"
       },
+      "Command": {
+        "description": "A signed command. The agent passes it on without being able to change it.",
+        "properties": {
+          "command_id": {
+            "format": "uuid",
+            "title": "Command Id",
+            "type": "string"
+          },
+          "envelope": {
+            "maxLength": 8192,
+            "title": "Envelope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command_id",
+          "envelope"
+        ],
+        "title": "Command",
+        "type": "object"
+      },
+      "CommandEvent": {
+        "properties": {
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "protocol_version": {
+            "default": 1,
+            "title": "Protocol Version",
+            "type": "integer"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CommandResult"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "rejected",
+              "succeeded",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "occurred_at",
+          "result"
+        ],
+        "title": "CommandEvent",
+        "type": "object"
+      },
+      "CommandResult": {
+        "description": "Codes and counts only. Program output could contain personal data.",
+        "properties": {
+          "code": {
+            "pattern": "^[a-z_]{1,50}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "metrics": {
+            "default": {},
+            "maxProperties": 10,
+            "patternProperties": {
+              "^[a-z_]{1,50}$": {
+                "exclusiveMaximum": 1.152921504606847e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              }
+            },
+            "title": "Metrics",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "CommandResult",
+        "type": "object"
+      },
       "Computer": {
         "properties": {
           "agent_version": {
@@ -276,6 +1989,10 @@
             "title": "Can Manage",
             "type": "boolean"
           },
+          "can_request_actions": {
+            "title": "Can Request Actions",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -291,6 +2008,29 @@
               }
             ],
             "title": "Display Name"
+          },
+          "executor_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executor Seen At"
+          },
+          "executor_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executor Version"
           },
           "health": {
             "enum": [
@@ -368,10 +2108,46 @@
           "last_seen_at",
           "boot_time",
           "created_at",
+          "executor_version",
+          "executor_seen_at",
           "latest",
-          "can_manage"
+          "can_manage",
+          "can_request_actions"
         ],
         "title": "Computer",
+        "type": "object"
+      },
+      "ComputerActions": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "blocked_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "monitoring_disabled",
+                  "maintenance_disabled",
+                  "executor_not_installed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked By"
+          }
+        },
+        "required": [
+          "blocked_by",
+          "actions"
+        ],
+        "title": "ComputerActions",
         "type": "object"
       },
       "ComputerDetail": {
@@ -394,6 +2170,10 @@
           },
           "can_manage": {
             "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_request_actions": {
+            "title": "Can Request Actions",
             "type": "boolean"
           },
           "cpu_cores": {
@@ -429,6 +2209,29 @@
             },
             "title": "Drives",
             "type": "array"
+          },
+          "executor_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executor Seen At"
+          },
+          "executor_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executor Version"
           },
           "findings": {
             "items": {
@@ -543,8 +2346,11 @@
           "last_seen_at",
           "boot_time",
           "created_at",
+          "executor_version",
+          "executor_seen_at",
           "latest",
           "can_manage",
+          "can_request_actions",
           "cpu_cores",
           "memory_bytes",
           "drives",
@@ -553,6 +2359,34 @@
           "findings"
         ],
         "title": "ComputerDetail",
+        "type": "object"
+      },
+      "CreateActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action_key": {
+            "title": "Action Key",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Params",
+            "type": "object"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_key",
+          "reason"
+        ],
+        "title": "CreateActionRequest",
         "type": "object"
       },
       "CreateEnrollmentTokenRequest": {
@@ -623,6 +2457,46 @@
           "timezone"
         ],
         "title": "CreateLabRequest",
+        "type": "object"
+      },
+      "CreateMcpSessionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "default": 8,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Hours",
+            "type": "integer"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Label",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "enum": [
+                "computers:read",
+                "metrics:read",
+                "actions:read",
+                "actions:propose"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "scopes"
+        ],
+        "title": "CreateMcpSessionRequest",
         "type": "object"
       },
       "CreateOrganizationRequest": {
@@ -734,6 +2608,79 @@
           "token"
         ],
         "title": "CreatedInvitation",
+        "type": "object"
+      },
+      "CreatedMcpSession": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "scopes": {
+            "items": {
+              "enum": [
+                "computers:read",
+                "metrics:read",
+                "actions:read",
+                "actions:propose"
+              ],
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "server_url": {
+            "title": "Server Url",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "user_name": {
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "scopes",
+          "user_name",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "token",
+          "server_url"
+        ],
+        "title": "CreatedMcpSession",
         "type": "object"
       },
       "DiagnosticReport": {
@@ -870,6 +2817,10 @@
             "title": "Credential",
             "type": "string"
           },
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
           "server_time": {
             "format": "date-time",
             "title": "Server Time",
@@ -878,6 +2829,7 @@
         },
         "required": [
           "computer_id",
+          "org_id",
           "credential",
           "server_time"
         ],
@@ -924,6 +2876,67 @@
           "created_at"
         ],
         "title": "EnrollmentToken",
+        "type": "object"
+      },
+      "ExchangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "subject_token": {
+            "maxLength": 4096,
+            "title": "Subject Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_token"
+        ],
+        "title": "ExchangeRequest",
+        "type": "object"
+      },
+      "ExchangeResponse": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_in"
+        ],
+        "title": "ExchangeResponse",
+        "type": "object"
+      },
+      "ExecutorStatus": {
+        "description": "What the separate maintenance program on this computer can do.",
+        "properties": {
+          "actions": {
+            "maxProperties": 50,
+            "patternProperties": {
+              "^[a-z_]{1,50}$": {
+                "type": "integer"
+              }
+            },
+            "title": "Actions",
+            "type": "object"
+          },
+          "version": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "actions"
+        ],
+        "title": "ExecutorStatus",
         "type": "object"
       },
       "Finding": {
@@ -1057,6 +3070,16 @@
             ],
             "title": "Boot Time"
           },
+          "executor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutorStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "protocol_version": {
             "default": 1,
             "title": "Protocol Version",
@@ -1071,6 +3094,16 @@
       },
       "HeartbeatResponse": {
         "properties": {
+          "command": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Command"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "config": {
             "$ref": "#/components/schemas/AgentConfig"
           },
@@ -1402,6 +3435,163 @@
           "status"
         ],
         "title": "LoginResponse",
+        "type": "object"
+      },
+      "MaintenanceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Reason",
+            "type": "string"
+          },
+          "require_distinct_approver": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Distinct Approver"
+          }
+        },
+        "required": [
+          "enabled",
+          "reason"
+        ],
+        "title": "MaintenanceRequest",
+        "type": "object"
+      },
+      "MaintenanceSettings": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/ActionPolicy"
+            },
+            "title": "Policies",
+            "type": "array"
+          },
+          "require_distinct_approver": {
+            "title": "Require Distinct Approver",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "require_distinct_approver",
+          "policies"
+        ],
+        "title": "MaintenanceSettings",
+        "type": "object"
+      },
+      "McpAccessRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "reason"
+        ],
+        "title": "McpAccessRequest",
+        "type": "object"
+      },
+      "McpAccessState": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "McpAccessState",
+        "type": "object"
+      },
+      "McpSession": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "scopes": {
+            "items": {
+              "enum": [
+                "computers:read",
+                "metrics:read",
+                "actions:read",
+                "actions:propose"
+              ],
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "user_name": {
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "scopes",
+          "user_name",
+          "created_at",
+          "expires_at",
+          "last_used_at"
+        ],
+        "title": "McpSession",
         "type": "object"
       },
       "Me": {
@@ -1972,6 +4162,10 @@
             "title": "Maintenance Enabled",
             "type": "boolean"
           },
+          "mcp_access_enabled": {
+            "title": "Mcp Access Enabled",
+            "type": "boolean"
+          },
           "monitoring_enabled": {
             "title": "Monitoring Enabled",
             "type": "boolean"
@@ -1982,6 +4176,10 @@
           },
           "process_monitoring_enabled": {
             "title": "Process Monitoring Enabled",
+            "type": "boolean"
+          },
+          "require_distinct_approver": {
+            "title": "Require Distinct Approver",
             "type": "boolean"
           },
           "slug": {
@@ -1997,9 +4195,39 @@
           "process_monitoring_enabled",
           "ai_diagnosis_enabled",
           "maintenance_enabled",
+          "require_distinct_approver",
+          "mcp_access_enabled",
           "created_at"
         ],
         "title": "Organization",
+        "type": "object"
+      },
+      "Page_ActionRequest_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActionRequest"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[ActionRequest]",
         "type": "object"
       },
       "Page_AuditEvent_": {
@@ -2350,6 +4578,40 @@
         "title": "ProcessStatus",
         "type": "object"
       },
+      "ProposalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action_key": {
+            "maxLength": 50,
+            "title": "Action Key",
+            "type": "string"
+          },
+          "computer_id": {
+            "format": "uuid",
+            "title": "Computer Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "computer_id",
+          "action_key",
+          "reason"
+        ],
+        "title": "ProposalRequest",
+        "type": "object"
+      },
       "RecoveryCodesResponse": {
         "properties": {
           "recovery_codes": {
@@ -2397,6 +4659,23 @@
           "display_name"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RejectActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "comment": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "comment"
+        ],
+        "title": "RejectActionRequest",
         "type": "object"
       },
       "Role": {
@@ -2805,6 +5084,64 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/agent/v1/commands/{command_id}/events": {
+      "post": {
+        "description": "Report the progress of a command. Works while monitoring is off, because a person\napproved the action and needs to know how it ended.",
+        "operationId": "command_event",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "command_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Command Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Command Event",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Command Event",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
     "/agent/v1/enroll": {
       "post": {
         "description": "Exchange an enrollment token for a credential that belongs to one computer.",
@@ -2972,6 +5309,584 @@
         "summary": "Snapshot",
         "tags": [
           "agent"
+        ]
+      }
+    },
+    "/ai/v1/action-proposals": {
+      "post": {
+        "description": "Suggest an action. A person must always approve it, whatever its risk.",
+        "operationId": "ai_propose_action",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Action",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/action-requests/{request_id}": {
+      "get": {
+        "operationId": "ai_get_action_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiActionRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Action Request",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers": {
+      "get": {
+        "operationId": "ai_list_computers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lab_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lab Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "health",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "healthy",
+                    "warning",
+                    "critical",
+                    "offline",
+                    "waiting",
+                    "monitoring_off"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Health"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiComputers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Computers",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers/{computer_id}/action-history": {
+      "get": {
+        "description": "The newest 20 requests, so the same fix is not suggested again and again.",
+        "operationId": "ai_get_action_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiActionHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Action History",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers/{computer_id}/available-actions": {
+      "get": {
+        "operationId": "ai_get_available_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiActions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Available Actions",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers/{computer_id}/diagnostic-report": {
+      "get": {
+        "description": "The same fixed rules as in the web app, without anything that names the computer.",
+        "operationId": "ai_get_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Report",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers/{computer_id}/lab-comparison": {
+      "get": {
+        "description": "This computer's averages for 24 hours next to the median of its lab.",
+        "operationId": "ai_compare_with_lab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiComparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare With Lab",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers/{computer_id}/metric-summary": {
+      "get": {
+        "description": "Averages and peaks. Single readings are never shared.",
+        "operationId": "ai_get_metric_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "1h",
+                "6h",
+                "24h",
+                "7d"
+              ],
+              "title": "Window",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiMetrics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Metric Summary",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers/{computer_id}/summary": {
+      "get": {
+        "operationId": "ai_get_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiComputerSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Summary",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/computers/{computer_id}/system-processes": {
+      "get": {
+        "description": "Only catalog entries that the organization chose to monitor.",
+        "operationId": "ai_get_processes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProcesses"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Processes",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/labs": {
+      "get": {
+        "operationId": "ai_list_labs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AiLab"
+                  },
+                  "title": "Response Ai List Labs",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Labs",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/v1/labs/{lab_id}": {
+      "get": {
+        "operationId": "ai_get_lab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lab_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lab Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLabDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Lab",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -3595,6 +6510,424 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/action-policies/{action_key}": {
+      "put": {
+        "description": "Allow or forbid one action. Every action starts forbidden.",
+        "operationId": "set_action_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action_key",
+            "required": true,
+            "schema": {
+              "title": "Action Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Action Policy",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/action-requests": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "list_action_requests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "pending_approval",
+                      "approved",
+                      "rejected",
+                      "cancelled",
+                      "expired",
+                      "dispatched",
+                      "running",
+                      "succeeded",
+                      "failed",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "computer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Computer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ActionRequest_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Action Requests",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}": {
+      "get": {
+        "operationId": "get_action_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Action Request",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}/approve": {
+      "post": {
+        "description": "Approve exactly what was shown. Only a person in the web app can do this.",
+        "operationId": "approve_action_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Action Request",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}/cancel": {
+      "post": {
+        "description": "Withdraw a request, unless the computer already received it.",
+        "operationId": "cancel_action_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Action Request",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}/reject": {
+      "post": {
+        "operationId": "reject_action_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Action Request",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/audit-events": {
       "get": {
         "description": "Newest first.",
@@ -3944,6 +7277,124 @@
         "summary": "Update Computer",
         "tags": [
           "computers"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/action-requests": {
+      "post": {
+        "description": "Ask for an action. Nothing runs until someone with the right role approves.",
+        "operationId": "create_action_request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Action Request",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/available-actions": {
+      "get": {
+        "description": "Actions that can be requested for this computer now.",
+        "operationId": "list_available_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "computer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Computer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputerActions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Available Actions",
+        "tags": [
+          "maintenance"
         ]
       }
     },
@@ -4736,6 +8187,302 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/maintenance": {
+      "get": {
+        "operationId": "get_maintenance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Maintenance",
+        "tags": [
+          "maintenance"
+        ]
+      },
+      "put": {
+        "description": "Turn maintenance on or off. Off also cancels everything not yet on a computer.",
+        "operationId": "set_maintenance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Maintenance",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/mcp-access": {
+      "put": {
+        "description": "Allow or forbid AI clients. Separate from AI diagnosis, and off at first.",
+        "operationId": "set_mcp_access",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpAccessState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Mcp Access",
+        "tags": [
+          "ai access"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/mcp-sessions": {
+      "get": {
+        "description": "Working sessions: your own, or everybody's for an organization administrator.",
+        "operationId": "list_mcp_sessions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpSession"
+                  },
+                  "title": "Response List Mcp Sessions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Mcp Sessions",
+        "tags": [
+          "ai access"
+        ]
+      },
+      "post": {
+        "description": "Create a token for one AI client. It can never do more than its owner.",
+        "operationId": "create_mcp_session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMcpSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedMcpSession"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Mcp Session",
+        "tags": [
+          "ai access"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/mcp-sessions/{session_id}": {
+      "delete": {
+        "description": "Takes effect at the client's next request.",
+        "operationId": "revoke_mcp_session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Mcp Session",
+        "tags": [
+          "ai access"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/members": {
       "get": {
         "operationId": "list_members",
@@ -5439,6 +9186,72 @@
         "summary": "Healthz",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/internal/v1/jwks.json": {
+      "get": {
+        "description": "The public key that verifies AI clients' tokens.",
+        "operationId": "jwks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Jwks",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Jwks",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/token-exchange": {
+      "post": {
+        "description": "Swap an AI client's token for a short one that only the AI API accepts.",
+        "operationId": "exchange_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exchange Token",
+        "tags": [
+          "internal"
         ]
       }
     },

@@ -19,6 +19,8 @@ export function OrganizationLayout() {
     ? [
         ['labs', 'Labs'],
         ['computers', 'Computers'],
+        ['maintenance', 'Maintenance'],
+        ['ai', 'AI access'],
         ['members', 'People'],
         ['support', 'Support access'],
         ['audit', 'Audit log'],
@@ -27,6 +29,8 @@ export function OrganizationLayout() {
     : [
         ['labs', 'Labs'],
         ['computers', 'Computers'],
+        ['maintenance', 'Maintenance'],
+        ...(organization.roles.some((r) => r.role !== 'viewer') ? [['ai', 'AI access']] : []),
       ]
   const context: Context = { organization, isAdmin, path: `/orgs/${organization.id}` }
   return (

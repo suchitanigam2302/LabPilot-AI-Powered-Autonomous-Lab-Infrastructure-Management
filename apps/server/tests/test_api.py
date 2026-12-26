@@ -16,6 +16,8 @@ def make_app(env: str = "test") -> FastAPI:
                 "app_env": env,
                 "database_url": PostgresDsn("postgresql://u:secret@127.0.0.1:1/x"),
                 "app_secret_key": "x" * 32,
+                "token_signing_secret": "x" * 32,
+                "mcp_service_secret": "x" * 32,
             }
         )
     )

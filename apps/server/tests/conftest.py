@@ -19,10 +19,13 @@ from uuid import UUID, uuid4
 import asyncpg
 import pyotp
 import pytest
+from autopilot_action_catalog import CATALOG as ACTIONS
 from autopilot_server.api.main import create_app
 from autopilot_server.config import ApiSettings, Settings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.db.jobs import Job
+from autopilot_server.dispatcher import service as dispatcher
+from autopilot_server.dispatcher.envelope import CommandSigner
 from autopilot_server.worker import tasks
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -35,6 +38,7 @@ ENV_FILE = SERVER_DIR.parents[1] / ".env"
 # Set a different name to run parts of the suite at the same time.
 TEST_DATABASE = os.environ.get("AUTOPILOT_TEST_DATABASE", "autopilot_test")
 ORIGIN = "https://testserver"
+SERVICE_SECRET = "test-service-secret-that-is-long-enough"  # noqa: S105 - test value
 PASSWORD = "correct horse battery"  # noqa: S105 - test value
 
 
@@ -202,8 +206,19 @@ class Device:
             self.http.headers["Authorization"] = f"Bearer {response.json()['credential']}"
         return response
 
-    def heartbeat(self) -> Response:
-        return self.post("/heartbeat", {"agent_version": "0.1.0"})
+    def heartbeat(self, executor: bool | dict[str, int] = False) -> Response:
+        """`executor` stands for the maintenance program, with its actions."""
+        actions = {key: a.version for key, a in ACTIONS.items()} if executor is True else executor
+        status = {"version": "0.1.0", "actions": actions} if executor is not False else None
+        return self.post("/heartbeat", {"agent_version": "0.1.0", "executor": status})
+
+    def report(self, command_id: str, status: str, code: str = "ok", **metrics: int) -> Response:
+        body = {
+            "status": status,
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "result": {"code": code, "metrics": metrics},
+        }
+        return self.post(f"/commands/{command_id}/events", body)
 
     def send(self, *ages: int, **readings: Any) -> Response:
         """Send one sample for each age in minutes."""
@@ -256,6 +271,40 @@ class College:
         body = {"enabled": bool(keys), "process_keys": list(keys), "reason": "Slow mornings"}
         return self.admin.call("PUT", f"{self.path}/process-monitoring", body)
 
+    def maintain(self, *keys: str, distinct: bool | None = None) -> None:
+        """Turn maintenance on and allow some actions."""
+        body = {"enabled": True, "require_distinct_approver": distinct, "reason": "Slow computers"}
+        response = self.admin.call("PUT", f"{self.path}/maintenance", body)
+        assert response.status_code == 200, response.text
+        for key in keys:
+            body = {"enabled": True, "reason": "Slow computers"}
+            response = self.admin.call("PUT", f"{self.path}/action-policies/{key}", body)
+            assert response.status_code == 200, response.text
+
+    def ask(self, computer_id: str, key: str, by: Person | None = None, **params: Any) -> Response:
+        body = {"action_key": key, "params": params, "reason": "Printing is stuck"}
+        path = f"{self.path}/computers/{computer_id}/action-requests"
+        return (by or self.admin).post(path, body)
+
+    def approve(self, request: dict[str, Any], by: Person | None = None) -> Response:
+        path = f"{self.path}/action-requests/{request['id']}/approve"
+        return (by or self.admin).post(path, {"request_hash": request["request_hash"]})
+
+    def request(self, request_id: str) -> dict[str, Any]:
+        found: dict[str, Any] = self.admin.get(f"{self.path}/action-requests/{request_id}").json()
+        return found
+
+    def ai_session(self, by: Person | None = None, *scopes: str) -> dict[str, Any]:
+        """Let AI clients in, and create the token of one."""
+        body = {"enabled": True, "reason": "Help the technicians"}
+        assert self.admin.call("PUT", f"{self.path}/mcp-access", body).status_code == 200
+        names = scopes or ("computers:read", "metrics:read", "actions:read", "actions:propose")
+        body = {"label": "Laptop", "scopes": list(names)}
+        response = (by or self.admin).post(f"{self.path}/mcp-sessions", body)
+        assert response.status_code == 201, response.text
+        created: dict[str, Any] = response.json()
+        return created
+
     def add(self, person: Person, role: str, lab_id: str | None = None) -> Person:
         invitation = self.admin.post(
             f"{self.path}/invitations", {"email": person.email, "role": role, "lab_id": lab_id}
@@ -279,6 +328,8 @@ def api_settings(**changes: Any) -> ApiSettings:
         "app_env": "test",
         "database_url": PostgresDsn(database_url("app_api")),
         "app_secret_key": SecretStr("test-secret-key-that-is-long-enough"),
+        "token_signing_secret": SecretStr("test-token-secret-that-is-long-enough"),
+        "mcp_service_secret": SecretStr(SERVICE_SECRET),
         "web_origins": [ORIGIN],
         "open_registration": True,
         "registrations_per_hour_per_ip": 100_000,
@@ -318,6 +369,23 @@ class World:
 
         asyncio.run(work())
 
+    def dispatch(self) -> int:
+        """Run the dispatcher once with its own database role. Returns how many it signed."""
+
+        async def work() -> int:
+            settings = Settings(
+                app_env="test", database_url=PostgresDsn(database_url("app_dispatcher"))
+            )
+            engine = create_engine(settings)
+            try:
+                return await dispatcher.run_once(engine, self.signer)
+            finally:
+                await engine.dispose()
+
+        return asyncio.run(work())
+
+    signer = CommandSigner("test-command-secret-that-is-long-enough")
+
     def new_device(self, token: str, name: str = "LAB-PC01") -> Device:
         return Device(self, token, name)
 
@@ -340,6 +408,8 @@ class World:
 @pytest.fixture
 def world(database: None) -> Iterator[World]:
     run_sql("DELETE FROM login_attempts")
+    # Computers of earlier tests are offline, so the dispatcher leaves them alone.
+    run_sql("UPDATE computers SET last_seen_at = now() - interval '1 hour'")
     app = create_app(api_settings())
     with TestClient(app, base_url=ORIGIN) as main:
         yield World(app, main.portal)

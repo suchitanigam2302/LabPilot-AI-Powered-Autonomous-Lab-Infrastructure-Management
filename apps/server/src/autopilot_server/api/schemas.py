@@ -3,6 +3,9 @@ from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 from zoneinfo import available_timezones
 
+from autopilot_action_catalog import CATALOG as ACTIONS
+from autopilot_action_catalog import Risk
+from autopilot_contracts.ai import BlockedBy, Health, RequestStatus
 from autopilot_process_catalog import CATALOG
 from pydantic import (
     AfterValidator,
@@ -17,6 +20,7 @@ from pydantic import (
 
 from autopilot_server.authz import Role
 from autopilot_server.security import MIN_PASSWORD_LENGTH
+from autopilot_server.tokens import Scope
 
 Email = Annotated[EmailStr, AfterValidator(str.lower), Field(max_length=254)]
 NewPassword = Annotated[SecretStr, Field(min_length=MIN_PASSWORD_LENGTH, max_length=128)]
@@ -163,6 +167,8 @@ class Organization(BaseModel):
     process_monitoring_enabled: bool
     ai_diagnosis_enabled: bool
     maintenance_enabled: bool
+    require_distinct_approver: bool
+    mcp_access_enabled: bool
     created_at: datetime
 
 
@@ -369,8 +375,6 @@ class ProcessMonitoring(BaseModel):
 
 # --- Computers ---
 
-# "waiting" means there is not enough recent data to judge.
-Health = Literal["healthy", "warning", "critical", "offline", "waiting", "monitoring_off"]
 Period = Literal["24h", "7d", "30d", "90d"]
 
 
@@ -419,8 +423,12 @@ class Computer(BaseModel):
     last_seen_at: datetime
     boot_time: datetime | None
     created_at: datetime
+    # Null when the separate maintenance program has never reported.
+    executor_version: str | None
+    executor_seen_at: datetime | None
     latest: LatestMetrics | None
     can_manage: bool
+    can_request_actions: bool
 
 
 class Finding(BaseModel):
@@ -495,3 +503,162 @@ class DiagnosticReport(BaseModel):
     metrics: list[MetricSummary]
     coverage_percent: int
     limitations: list[str]
+
+
+# --- Maintenance ---
+
+
+def _action_key(value: str) -> str:
+    if value not in ACTIONS:
+        raise ValueError("not in the action catalog")
+    return value
+
+
+ActionKey = Annotated[str, AfterValidator(_action_key)]
+
+
+class MaintenanceRequest(Request):
+    enabled: bool
+    # Null leaves it unchanged.
+    require_distinct_approver: bool | None = None
+    reason: ChangeReason
+
+
+class ActionPolicyRequest(Request):
+    enabled: bool
+    reason: ChangeReason
+
+
+class ActionPolicy(BaseModel):
+    action_key: str
+    title: str
+    effect: str
+    risk: Risk
+    approver: Role
+    enabled: bool
+
+
+class MaintenanceSettings(BaseModel):
+    enabled: bool
+    require_distinct_approver: bool
+    policies: list[ActionPolicy]
+
+
+class AvailableAction(BaseModel):
+    action_key: str
+    version: int
+    title: str
+    effect: str
+    risk: Risk
+    approver: Role
+    # JSON Schema of the allowed parameters.
+    params_schema: dict[str, Any]
+
+
+class ComputerActions(BaseModel):
+    # Why nothing can be requested now, or null.
+    blocked_by: BlockedBy | None
+    actions: list[AvailableAction]
+
+
+class CreateActionRequest(Request):
+    action_key: ActionKey
+    params: dict[str, Any] = {}
+    reason: ChangeReason
+
+
+class ApproveActionRequest(Request):
+    # What the approver saw. Refused if it is not what would run.
+    request_hash: Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
+    comment: Annotated[str, text_field(0, 500)] = ""
+
+
+class RejectActionRequest(Request):
+    comment: ChangeReason
+
+
+class ActionDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
+    by_name: str
+    role: Role
+    self_approved: bool
+    comment: str | None
+    at: datetime
+
+
+class ActionRequest(BaseModel):
+    id: UUID
+    computer_id: UUID
+    computer_name: str
+    lab_id: UUID
+    lab_name: str
+    action_key: str
+    title: str
+    effect: str
+    risk: Risk
+    params: dict[str, Any]
+    reason: str
+    status: RequestStatus
+    request_hash: str
+    requester_type: Literal["user", "ai"]
+    requested_by_name: str
+    created_at: datetime
+    updated_at: datetime
+    expires_at: datetime
+    result: dict[str, Any] | None
+    # What the caller may do. The API checks again.
+    can_approve: bool
+    can_reject: bool
+    can_cancel: bool
+    # Why the caller cannot approve a request that is still waiting.
+    approval_blocked_by: Literal["role", "own_request"] | None
+    needs_password: bool
+
+
+class ActionEvent(BaseModel):
+    seq: int
+    occurred_at: datetime
+    event_type: str
+    actor_type: str
+    actor_name: str | None
+    data: dict[str, Any]
+
+
+class ActionRequestDetail(ActionRequest):
+    decision: ActionDecision | None
+    # From the tamper-evident audit log.
+    events: list[ActionEvent]
+
+
+# --- AI clients ---
+
+
+class McpAccessRequest(Request):
+    enabled: bool
+    reason: ChangeReason
+
+
+class McpAccessState(BaseModel):
+    enabled: bool
+
+
+class CreateMcpSessionRequest(Request):
+    label: Annotated[str, text_field(1, 100)]
+    scopes: Annotated[list[Scope], Field(min_length=1, max_length=4)]
+    hours: Annotated[int, Field(ge=1, le=8)] = 8
+
+
+class McpSession(BaseModel):
+    id: UUID
+    label: str
+    scopes: list[Scope]
+    user_name: str
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None
+
+
+class CreatedMcpSession(McpSession):
+    # Returned once and never stored.
+    token: str
+    server_url: str

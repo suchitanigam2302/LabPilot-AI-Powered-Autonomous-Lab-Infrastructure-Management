@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 @dataclass(frozen=True)
 class Actor:
-    type: Literal["user", "support", "agent", "system"]
+    type: Literal["user", "support", "ai", "agent", "system"]
     id: UUID | None = None
     role: str | None = None
     request_id: str | None = None
@@ -27,13 +27,14 @@ async def record(
     target_type: str | None = None,
     target_id: UUID | None = None,
     data: Mapping[str, Any] | None = None,
+    action_request_id: UUID | None = None,
 ) -> None:
     """Append an event to the current organization's log. Never include secrets."""
     await conn.execute(
         text(
             """
             SELECT append_audit_event(:actor_type, :actor_id, :actor_role, :event_type,
-                :target_type, :target_id, CAST(:data AS jsonb), :request_id, :ip)
+                :target_type, :target_id, CAST(:data AS jsonb), :request_id, :ip, :action)
             """
         ),
         {
@@ -46,5 +47,6 @@ async def record(
             "data": json.dumps(dict(data or {}), default=str),
             "request_id": actor.request_id,
             "ip": actor.ip,
+            "action": action_request_id,
         },
     )

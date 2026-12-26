@@ -16,13 +16,27 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
 
 from autopilot_server import __version__
-from autopilot_server.api import agent, auth, computers, labs, members, monitoring, orgs, support
+from autopilot_server.api import (
+    agent,
+    ai,
+    auth,
+    computers,
+    internal,
+    labs,
+    maintenance,
+    mcp_sessions,
+    members,
+    monitoring,
+    orgs,
+    support,
+)
 from autopilot_server.api.deps import SAFE_METHODS, Public
 from autopilot_server.api.errors import ApiError, problem
 from autopilot_server.config import ApiSettings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.logging import configure_logging
 from autopilot_server.security import SecretBox
+from autopilot_server.tokens import TokenSigner
 
 log = structlog.stdlib.get_logger(__name__)
 _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
@@ -60,12 +74,16 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if show_docs else None,
         # Shorter names in the generated web client.
-        generate_unique_id_function=lambda route: route.name,
+        generate_unique_id_function=lambda route: (
+            f"ai_{route.name}" if route.path.startswith("/ai/") else route.name
+        ),
     )
     app.state.settings = settings
     app.state.engine = engine
     app.state.secret_box = SecretBox(settings.app_secret_key.get_secret_value())
-    app.state.agent_limiter = agent.RequestLimiter()
+    app.state.token_signer = TokenSigner(settings.token_signing_secret.get_secret_value())
+    app.state.agent_limiter = agent.RequestLimiter(agent.REQUESTS_PER_MINUTE)
+    app.state.ai_limiter = agent.RequestLimiter(ai.REQUESTS_PER_MINUTE)
     allowed_origins = frozenset(settings.web_origins)
 
     @app.middleware("http")
@@ -87,8 +105,8 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
                     response = problem(request, 413, "request_too_large")
                 elif (
                     request.method not in SAFE_METHODS
-                    # Agents are not browsers and never use cookies.
-                    and not request.url.path.startswith("/agent/")
+                    # Programs, not browsers. These routes never accept cookies.
+                    and not request.url.path.startswith(("/agent/", "/ai/", "/internal/"))
                     and request.headers.get("origin") not in allowed_origins
                 ):
                     # Applied here so that no route can forget it, including sign-in.
@@ -142,6 +160,19 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         response.status_code = 503
         return {"status": "not_ready", "database": "unavailable"}
 
-    for module in (auth, orgs, members, monitoring, labs, computers, support, agent):
+    for module in (
+        auth,
+        orgs,
+        members,
+        monitoring,
+        labs,
+        computers,
+        maintenance,
+        mcp_sessions,
+        support,
+        agent,
+        internal,
+        ai,
+    ):
         app.include_router(module.router)
     return app

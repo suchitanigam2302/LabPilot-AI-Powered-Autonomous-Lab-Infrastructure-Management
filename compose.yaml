@@ -41,6 +41,9 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgresql://app_migrator:${APP_MIGRATOR_PASSWORD}@postgres:5432/autopilot
+    # Compose can start the old container of a finished job again after a rebuild.
+    # Without this mount it would then skip new migrations.
+    volumes: ["./apps/server/migrations:/app/apps/server/migrations:ro"]
     networks: [data]
     depends_on:
       postgres: { condition: service_healthy }
@@ -68,6 +71,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql://app_api:${APP_API_PASSWORD}@postgres:5432/autopilot
       APP_SECRET_KEY: ${APP_SECRET_KEY:?Run python scripts/setup_env.py first}
+      TOKEN_SIGNING_SECRET: ${TOKEN_SIGNING_SECRET:?Run python scripts/setup_env.py first}
+      MCP_SERVICE_SECRET: ${MCP_SERVICE_SECRET:?Run python scripts/setup_env.py first}
+      MCP_PUBLIC_URL: http://localhost:${MCP_PORT:-8100}/mcp
       WEB_ORIGINS: '["http://localhost:${WEB_PORT:-5173}", "http://127.0.0.1:${WEB_PORT:-5173}"]'
       # Development only. Both default to the strict setting elsewhere.
       OPEN_REGISTRATION: "true"
@@ -111,6 +117,30 @@ services:
       watch:
         - { action: sync+restart, path: apps/server/src, target: /app/apps/server/src }
 
+  # The only service that holds the command-signing key. It has no port, and no
+  # route to the API, the MCP server or lab computers.
+  dispatcher:
+    <<: *server
+    command: python -m autopilot_server.dispatcher
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql://app_dispatcher:${APP_DISPATCHER_PASSWORD}@postgres:5432/autopilot
+      COMMAND_SIGNING_SECRET: ${COMMAND_SIGNING_SECRET:?Run python scripts/setup_env.py first}
+    networks: [data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "autopilot_server.dispatcher", "--check"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    develop:
+      watch:
+        - { action: sync+restart, path: apps/server/src, target: /app/apps/server/src }
+
   # No database credentials and no route to the database network.
   mcp:
     <<: *hardening
@@ -122,6 +152,8 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       MCP_HOST: 0.0.0.0
+      API_URL: http://api:8000
+      MCP_SERVICE_SECRET: ${MCP_SERVICE_SECRET}
       MCP_ALLOWED_HOSTS: '["mcp:8100", "127.0.0.1:${MCP_PORT:-8100}", "localhost:${MCP_PORT:-8100}"]'
     ports: ["127.0.0.1:${MCP_PORT:-8100}:8100"]
     networks: [app]

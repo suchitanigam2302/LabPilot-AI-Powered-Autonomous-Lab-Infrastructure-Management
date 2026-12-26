@@ -218,7 +218,7 @@ def test_extra_fields_are_never_stored(world: Any) -> None:
     )
     for table in ("metric_samples", "computer_snapshots", "computers"):
         rows = world.sql(
-            f"SELECT t::text AS row FROM {table} t WHERE org_id = $1::uuid",  # noqa: S608
+            f"SELECT t::text AS row FROM {table} t WHERE org_id = $1::uuid",
             college.id,
         )
         assert rows and canary not in str(rows), table
@@ -473,11 +473,21 @@ async def test_the_scheduler_skips_paused_organizations(world: Any, engine_for: 
     assert off not in found
 
 
-def test_the_agent_api_offers_no_way_to_run_anything(world: Any) -> None:
+def test_the_agent_api_carries_only_signed_commands(world: Any) -> None:
     schema = world.app.openapi()
     paths = {p for p in schema["paths"] if p.startswith("/agent/")}
-    assert paths == {f"/agent/v1/{p}" for p in ("enroll", "heartbeat", "metrics", "snapshot")}
+    names = ("enroll", "heartbeat", "metrics", "snapshot", "commands/{command_id}/events")
+    assert paths == {f"/agent/v1/{p}" for p in names}
     reply = json.dumps(schema["components"]["schemas"]["HeartbeatResponse"])
-    assert set(json.loads(reply)["properties"]) == {"server_time", "monitoring_enabled", "config"}
+    assert set(json.loads(reply)["properties"]) == {
+        "server_time",
+        "monitoring_enabled",
+        "config",
+        "command",
+    }
+    assert set(schema["components"]["schemas"]["Command"]["properties"]) == {
+        "command_id",
+        "envelope",
+    }
     config = schema["components"]["schemas"]["AgentConfig"]["properties"]
     assert set(config) == {"heartbeat_seconds", "snapshot_seconds", "process_keys"}

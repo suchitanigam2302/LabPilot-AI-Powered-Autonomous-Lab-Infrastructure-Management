@@ -14,10 +14,12 @@ ARG PACKAGE
 COPY --chown=app pyproject.toml uv.lock ./
 COPY --chown=app packages/contracts/pyproject.toml packages/contracts/
 COPY --chown=app packages/process-catalog/pyproject.toml packages/process-catalog/
+COPY --chown=app packages/action-catalog/pyproject.toml packages/action-catalog/
 COPY --chown=app tools/agent-simulator/pyproject.toml tools/agent-simulator/
 COPY --chown=app apps/server/pyproject.toml apps/server/
 COPY --chown=app apps/mcp-server/pyproject.toml apps/mcp-server/
 COPY --chown=app apps/agent/pyproject.toml apps/agent/
+COPY --chown=app apps/executor/pyproject.toml apps/executor/
 RUN uv sync --frozen --no-dev --no-install-workspace --package "$PACKAGE" --no-cache
 
 COPY --chown=app packages packages

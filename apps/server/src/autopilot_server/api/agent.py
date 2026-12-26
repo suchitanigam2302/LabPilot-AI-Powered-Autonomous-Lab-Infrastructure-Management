@@ -1,4 +1,4 @@
-"""Agent API. Agents only send data; nothing here can make a computer do anything.
+"""Agent API. It passes on signed commands but cannot create or change one.
 
 The organization and computer always come from the device credential, never from
 the request.
@@ -19,6 +19,7 @@ from autopilot_contracts import (
     PROTOCOL_VERSION,
     AgentConfig,
     AgentRequest,
+    CommandEvent,
     EnrollRequest,
     EnrollResponse,
     HeartbeatRequest,
@@ -35,9 +36,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from autopilot_server import audit, throttle
+from autopilot_server import actions, audit, throttle
 from autopilot_server.api.deps import Conn, EngineDep, Public, client_ip
-from autopilot_server.api.errors import ApiError
+from autopilot_server.api.errors import ApiError, not_found
 from autopilot_server.db.context import set_organization
 from autopilot_server.monitoring import MonitoringSettings, hold_settings
 from autopilot_server.security import digest, new_token
@@ -51,22 +52,23 @@ MAX_AGE = timedelta(hours=MAX_SAMPLE_AGE_HOURS + 1)
 
 
 class RequestLimiter:
-    """Counts requests per computer and minute, in this process only."""
+    """Counts requests per caller and minute, in this process only."""
 
-    def __init__(self) -> None:
+    def __init__(self, per_minute: int) -> None:
+        self._per_minute = per_minute
         self._minute = 0
         self._counts: Counter[UUID] = Counter()
 
-    def allow(self, computer_id: UUID) -> bool:
+    def allow(self, caller: UUID) -> bool:
         minute = int(time.monotonic() // 60)
         if minute != self._minute:
             self._minute = minute
             self._counts.clear()
-        self._counts[computer_id] += 1
-        return self._counts[computer_id] <= REQUESTS_PER_MINUTE
+        self._counts[caller] += 1
+        return self._counts[caller] <= self._per_minute
 
 
-def _slow_down(seconds: int) -> ApiError:
+def slow_down(seconds: int) -> ApiError:
     return ApiError(429, "rate_limited", "Too many requests.", {"Retry-After": str(seconds)})
 
 
@@ -83,6 +85,7 @@ class Agent:
     conn: AsyncConnection
     computer_id: UUID
     org_id: UUID
+    actor: audit.Actor
 
 
 async def current_agent(request: Request, conn: Conn, engine: EngineDep) -> Agent:
@@ -98,7 +101,7 @@ async def current_agent(request: Request, conn: Conn, engine: EngineDep) -> Agen
         raise ApiError(401, "credential_revoked", "Enroll this computer again.")
     limiter: RequestLimiter = request.app.state.agent_limiter
     if not limiter.allow(row.computer_id):
-        raise _slow_down(60)
+        raise slow_down(60)
     fingerprint = request.headers.get(FINGERPRINT_HEADER, "")
     if not hmac.compare_digest(fingerprint.encode(), row.fingerprint_hash.encode()):
         # Refuse the copy, but leave the original computer working.
@@ -107,7 +110,10 @@ async def current_agent(request: Request, conn: Conn, engine: EngineDep) -> Agen
     if row.org_status != "active":
         raise _suspended()
     await set_organization(conn, row.org_id)
-    return Agent(conn, row.computer_id, row.org_id)
+    actor = audit.Actor(
+        "agent", row.computer_id, None, request.state.request_id, client_ip(request)
+    )
+    return Agent(conn, row.computer_id, row.org_id, actor)
 
 
 async def _record_conflict(engine: EngineDep, org_id: UUID, computer_id: UUID) -> None:
@@ -151,7 +157,7 @@ async def enroll(body: EnrollRequest, request: Request, engine: EngineDep) -> En
         engine, "enroll", body.enrollment_token, ip, throttle.ENROLL
     )
     if attempt is None:
-        raise _slow_down(900)
+        raise slow_down(900)
     # Not a dependency: holding one connection while the throttle needs another
     # could use up the pool when a whole lab enrolls at once.
     async with engine.begin() as conn:
@@ -242,7 +248,10 @@ async def _enroll(
         data={"hostname": body.hostname, "lab_id": token.lab_id, "token_id": token.id},
     )
     return EnrollResponse(
-        computer_id=str(computer_id), credential=credential, server_time=datetime.now(UTC)
+        computer_id=str(computer_id),
+        org_id=str(token.org_id),
+        credential=credential,
+        server_time=datetime.now(UTC),
     )
 
 
@@ -257,21 +266,47 @@ async def heartbeat(body: HeartbeatRequest, agent: CurrentAgent) -> HeartbeatRes
     """Report that the computer is on, and receive the current settings."""
     _check_version(body)
     settings = await _settings(agent)
+    command = None
     if settings.monitoring_enabled:
         await agent.conn.execute(
             text(
                 """
                 UPDATE computers SET last_seen_at = now(), agent_version = :version,
-                    boot_time = COALESCE(:boot, boot_time) WHERE id = :id
+                    boot_time = COALESCE(:boot, boot_time),
+                    executor_version = :executor, executor_actions = CAST(:actions AS jsonb),
+                    executor_seen_at = CASE WHEN CAST(:executor AS text) IS NOT NULL THEN now() END
+                WHERE id = :id
                 """
             ),
-            {"id": agent.computer_id, "version": body.agent_version, "boot": body.boot_time},
+            {
+                "id": agent.computer_id,
+                "version": body.agent_version,
+                "boot": body.boot_time,
+                "executor": body.executor.version if body.executor else None,
+                "actions": json.dumps(body.executor.actions if body.executor else {}),
+            },
         )
+        # Without its maintenance program the computer could not use a command.
+        if body.executor:
+            command = await actions.deliver_command(agent.conn, agent.actor, agent.computer_id)
     return HeartbeatResponse(
         server_time=datetime.now(UTC),
         monitoring_enabled=settings.monitoring_enabled,
         config=AgentConfig(process_keys=sorted(settings.process_keys)),
+        command=command,
     )
+
+
+@router.post("/commands/{command_id}/events", status_code=202)
+async def command_event(
+    command_id: UUID, body: CommandEvent, agent: CurrentAgent
+) -> dict[str, bool]:
+    """Report the progress of a command. Works while monitoring is off, because a person
+    approved the action and needs to know how it ended."""
+    _check_version(body)
+    if not await actions.apply_event(agent.conn, agent.actor, agent.computer_id, command_id, body):
+        raise not_found()
+    return {"accepted": True}
 
 
 @router.post("/metrics", status_code=202)

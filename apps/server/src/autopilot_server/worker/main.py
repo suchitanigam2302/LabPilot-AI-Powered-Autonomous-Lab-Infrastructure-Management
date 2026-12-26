@@ -22,7 +22,7 @@ from autopilot_server.worker import tasks
 log = structlog.stdlib.get_logger(__name__)
 
 Handler = Callable[[AsyncEngine, jobs.Job], Awaitable[None]]
-# The "dispatch" queue is excluded: it belongs to the dispatcher.
+# The dispatcher takes no jobs. It reads approved requests itself.
 QUEUES = ("default", "ai")
 POLL_SECONDS = 2.0
 LEASE_SECONDS = 60

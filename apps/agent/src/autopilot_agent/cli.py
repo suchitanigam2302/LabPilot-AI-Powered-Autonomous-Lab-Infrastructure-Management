@@ -15,10 +15,12 @@ from pathlib import Path
 
 import psutil
 from autopilot_contracts import PROTOCOL_VERSION, EnrollRequest, EnrollResponse
+from autopilot_contracts.exchange import default_exchange
 from autopilot_process_catalog import CATALOG
 
 from autopilot_agent import __version__, collectors, identity
 from autopilot_agent.client import Client, Refused, Unavailable, check_url
+from autopilot_agent.exchange import Exchange
 from autopilot_agent.processes import ProcessReader
 from autopilot_agent.runner import Runner
 from autopilot_agent.store import Buffer, Identity, default_folder, prepare_folder
@@ -75,9 +77,12 @@ def enroll(folder: Path, server: str, *, replace: bool) -> str:
         ),
         EnrollResponse,
     )
-    Identity(server_url=server, computer_id=reply.computer_id, credential=reply.credential).save(
-        folder
-    )
+    Identity(
+        server_url=server,
+        computer_id=reply.computer_id,
+        credential=reply.credential,
+        org_id=reply.org_id,
+    ).save(folder)
     # Anything kept from an earlier enrollment belongs to that one.
     for name in ("buffer.sqlite3", "buffer.sqlite3-journal"):
         (folder / name).unlink(missing_ok=True)
@@ -104,7 +109,7 @@ def run(folder: Path, log_file: bool) -> None:
     buffer = Buffer(folder)
     try:
         client = Client(saved.server_url, identity.fingerprint(), saved.credential)
-        Runner(client, buffer).run(stop)
+        Runner(client, buffer, exchange=Exchange(default_exchange())).run(stop)
     finally:
         buffer.close()
 

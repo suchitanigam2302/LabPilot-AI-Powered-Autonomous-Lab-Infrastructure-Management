@@ -2,7 +2,7 @@
 
 Monitors computers in college labs, diagnoses problems with AI, and runs approved maintenance actions.
 
-**Status:** Phase 2. Colleges can manage labs and people, monitor computers, and read diagnostic reports. Custom alerts come next. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+**Status:** Phase 3. Colleges can manage labs and people, monitor computers, read diagnostic reports, connect AI clients, and run approved maintenance actions. The executor is not released for real lab computers yet. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Start
 
@@ -25,7 +25,7 @@ On Linux, the first command may need `python3`.
 
 Then create an account in the web app, turn on two-step verification under your name, and create an organization.
 
-After updating the code, run `python scripts/setup_env.py` again. It adds new settings to `.env` and never changes existing ones.
+After updating the code, run `python scripts/setup_env.py` again. It adds new settings to `.env` and never changes existing ones. Then start with `--build` as above.
 
 ## Monitor computers
 
@@ -52,6 +52,31 @@ The first readings appear within about two minutes.
 > **Do not install it on real lab computers yet.** It is not code-signed (decision S5), students must first be told about monitoring (decision S7), and the Windows installer has not had a full test.
 
 If you copy disk images, enroll each computer *after* copying. With software that restores the disk at every restart, exclude the agent's data folder: `C:\ProgramData\AILabAutopilot` or `/var/lib/autopilot-agent`.
+
+## Try maintenance
+
+An action runs only after a person approves it in the web app. [All six actions](docs/ACTION_CATALOG.md) are fixed in code.
+
+1. In the web app, open **Maintenance**, then **Maintenance settings**. Turn maintenance on and allow an action. Two-step verification must be on.
+2. Start a simulated computer with a new enrollment token. It answers commands without doing anything:
+
+   ```sh
+   uv run autopilot-simulator --count 1 --prefix DEMO --seconds 600 --executor
+   ```
+
+3. Open the computer, request the action, and approve it. The result appears within a few seconds.
+
+`restart_computer` needs a second organization administrator, unless you turn that rule off.
+
+**Connect an AI client.** On the **AI access** page, turn AI clients on and create a token. Give your client the server address `http://localhost:8100/mcp` and the header `Authorization: Bearer <token>`. It must support MCP over Streamable HTTP. Readings then go to the AI provider that your client uses.
+
+**The real maintenance program** is a separate installer in `dist/executor`, created by the same `build.sh`. It needs the monitoring agent and this key:
+
+```sh
+docker compose exec dispatcher python -m autopilot_server.dispatcher --public-key
+```
+
+> **Use it only on a disposable virtual machine.** It has root or SYSTEM rights, is not code-signed, and the Windows installer has never been run. See the [release gate](docs/IMPLEMENTATION_PLAN.md#phase-3-secure-mcp-operations).
 
 ## Operator commands
 
@@ -103,10 +128,12 @@ Create a migration by adding a file to `apps/server/migrations/versions`, then a
 | Path | Contents |
 |---|---|
 | `apps/web` | React web app |
-| `apps/server` | API, worker and database migrations |
-| `apps/mcp-server` | MCP server |
-| `apps/agent` | Monitoring agent for lab computers |
-| `packages/contracts` | Messages between the agent and server |
+| `apps/server` | API, worker, dispatcher and database migrations |
+| `apps/mcp-server` | MCP server and runbooks |
+| `apps/agent` | Monitoring agent for lab computers. Changes nothing |
+| `apps/executor` | Optional maintenance program for lab computers |
+| `packages/contracts` | Messages between the agent, server, executor and MCP server |
+| `packages/action-catalog` | Maintenance actions that exist |
 | `packages/process-catalog` | System processes that can be monitored |
 | `tools/agent-simulator` | Simulated computers for development and load tests |
 | `infra` | Docker and database setup |
@@ -122,6 +149,7 @@ Folders containing only a README are reserved for a later phase.
 | A port is already in use | Change it in `.env`, then start again |
 | Password authentication failed | The database keeps the passwords from its first start. If you replaced `.env`, run `docker compose down --volumes`. **This deletes your local database** |
 | Lost your phone and recovery codes | Use the `reset-mfa` command above |
+| The dispatcher is unhealthy after an update | Run `docker compose run --rm --build migrate`. The database is missing its newest tables |
 | Agent readings look wrong in Docker | An agent in a container sees the container, not your computer. Run it directly instead |
 
 ## Rules for contributors

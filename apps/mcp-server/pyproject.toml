@@ -4,13 +4,21 @@ version = "0.1.0"
 description = "MCP server for AI Lab Autopilot"
 requires-python = ">=3.12"
 dependencies = [
+  "autopilot-action-catalog",
+  "autopilot-contracts",
+  "httpx>=0.29,<1",
   "mcp>=2.4.1,<3",
   "pydantic-settings>=2.16,<3",
+  "pyjwt[crypto]>=2.15.1,<3",
   "uvicorn>=0.58,<0.59",
 ]
 
 [project.scripts]
 autopilot-mcp = "autopilot_mcp.main:main"
+
+[tool.uv.sources]
+autopilot-action-catalog = { workspace = true }
+autopilot-contracts = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

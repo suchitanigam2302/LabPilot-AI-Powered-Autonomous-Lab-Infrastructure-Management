@@ -10,6 +10,8 @@ import { useOrganization } from './Organization'
 type AuditEvent = Schemas['AuditEvent']
 
 function describeActor(event: AuditEvent): string {
+  if (event.actor_type === 'ai') return `AI client of ${event.actor_name ?? 'a former member'}`
+  if (event.actor_type === 'agent') return 'Computer'
   const role =
     event.actor_type === 'support'
       ? 'Support staff'
@@ -97,8 +99,7 @@ export function Settings() {
           <ProcessMonitoring />
           <Section title="Not available yet">
             <p className="max-w-prose text-slate-700">
-              AI diagnosis and maintenance actions are off. You will be able to turn them on when they
-              are released.
+              Automatic AI diagnosis is off. You will be able to turn it on when it is released.
             </p>
           </Section>
         </>

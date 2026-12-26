@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Database Schema
 
-PostgreSQL 18. This is the logical design; Alembic migrations will be the executable source of truth.
+PostgreSQL 18. This is the logical design; the Alembic migrations are the executable source of truth. Sections 6 and 7 and the table `idempotency_keys` are planned and do not exist yet.
 Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## 1. Conventions
@@ -36,7 +36,8 @@ erDiagram
   diagnoses ||--o{ ai_egress_records : sends
   organizations ||--o{ monitoring_pauses : pauses
   organizations ||--o{ process_monitoring_selections : selects
-  diagnoses |o--o{ action_requests : proposes
+  mcp_sessions |o--o{ action_requests : proposes
+  users ||--o{ mcp_sessions : connects
   computers ||--o{ action_requests : targets
   action_requests ||--o| action_approvals : decided_by
   action_requests ||--o{ action_commands : dispatched_as
@@ -58,6 +59,7 @@ erDiagram
 | `process_monitoring_enabled` | boolean | Default `false` |
 | `ai_diagnosis_enabled` | boolean | Default `false` |
 | `daily_diagnosis_limit` | integer | Default 100 |
+| `mcp_access_enabled` | boolean | Default `false`; AI clients of staff |
 
 ### `process_monitoring_selections`
 
@@ -133,9 +135,11 @@ The database itself refuses access longer than 8 hours and self-approval. Expiry
 | `fingerprint_hash` | text | Detects cloned images; unique among an organization's active computers |
 | `identity_conflict_at` | timestamptz null | Last time another computer used this identity |
 | `last_seen_at`, `boot_time` | timestamptz | |
+| `executor_version`, `executor_actions` | text, jsonb | What the maintenance program reported: its version, and its actions with their versions. Null and `{}` without one |
+| `executor_seen_at` | timestamptz null | Last report of the maintenance program |
 | `status` | text | `active`, `retired` |
 
-Health, including offline, is computed when read and is not stored. `executor_version` arrives in Phase 6. Index: `(org_id, lab_id, status)`.
+Health, including offline, is computed when read and is not stored. Index: `(org_id, lab_id, status)`.
 
 ### `enrollment_tokens`
 
@@ -248,7 +252,7 @@ The row is committed **before** the request is sent. For a blocked request, only
 
 ### `action_policies`
 
-Per-organization restrictions on the catalog: `org_id`, `action_key`, `enabled` (default `false`), `auto_approve_human` (default `false`), `updated_by`. Primary key `(org_id, action_key)`.
+Per-organization restrictions on the catalog: `org_id`, `action_key`, `enabled` (default `false`), `updated_by`. Primary key `(org_id, action_key)`.
 
 The catalog itself lives in code, in `packages/action-catalog`, and not in a table. A database write therefore cannot create an action.
 
@@ -263,14 +267,14 @@ The catalog itself lives in code, in `packages/action-catalog`, and not in a tab
 | `request_hash` | text | SHA-256 over key, version, computer and canonical parameters |
 | `risk` | text | Copied from the catalog |
 | `requester_type` | text | `user`, `ai` |
-| `requested_by` | uuid | For AI proposals, the person who started the diagnosis |
-| `diagnosis_id` | uuid null | Required when `requester_type = 'ai'` |
+| `requested_by` | uuid | For AI proposals, the person behind the AI client |
+| `mcp_session_id` | uuid null | Required when `requester_type = 'ai'` |
 | `reason` | text | |
 | `status` | text | See the [lifecycle](ARCHITECTURE.md#85-action-lifecycle) |
 | `expires_at` | timestamptz | Request deadline, later the approval deadline |
 | `result` | jsonb null | |
 
-- A trigger rejects changes to the key, version, computer, parameters, hash, risk and requester.
+- A trigger rejects changes to everything except the status, result and an earlier deadline. It also allows only the steps of the lifecycle, requires a matching approval, and lets only the dispatcher's login reach `dispatched`.
 - One in-flight action per computer: `UNIQUE (computer_id) WHERE status IN ('dispatched','running')`.
 - One identical open request: `UNIQUE (computer_id, request_hash) WHERE status IN ('pending_approval','approved','dispatched','running')`.
 - An `unknown` action does not hold the in-flight slot. The UI warns the approver about it.
@@ -282,8 +286,7 @@ The catalog itself lives in code, in `packages/action-catalog`, and not in a tab
 | `id`, `org_id` | uuid | |
 | `action_request_id` | uuid | Unique; one decision per request |
 | `decision` | text | `approved`, `rejected` |
-| `decided_by_type` | text | `user`, `policy` |
-| `decided_by` | uuid null | Null only for `policy` |
+| `decided_by` | uuid | Always a person |
 | `decider_role` | text | Role at decision time |
 | `request_hash` | text | Must equal the request's hash |
 | `self_approved` | boolean | |
@@ -301,7 +304,13 @@ The catalog itself lives in code, in `packages/action-catalog`, and not in a tab
 | `issued_at`, `expires_at` | timestamptz | |
 | `delivered_at` | timestamptz null | Set *before* the envelope is first returned to an agent |
 | `accepted_at`, `finished_at` | timestamptz null | |
-| `outcome` | text null | `succeeded`, `failed`, `rejected`, `unknown` |
+| `outcome` | text null | `succeeded`, `failed`, `rejected`, `unknown`, `lapsed`, `cancelled` |
+
+A trigger refuses a row unless its request is approved, unexpired and for the same computer. An envelope can live for at most 5 minutes.
+
+### `mcp_sessions`
+
+`id`, `org_id`, `user_id`, `label`, `scopes`, `expires_at` (at most 8 hours), `last_used_at`, `revoked_at`. One AI client of one person. The token itself is never stored.
 
 ## 9. Audit
 
@@ -330,7 +339,7 @@ The catalog itself lives in code, in `packages/action-catalog`, and not in a tab
 
 ## 10. Infrastructure tables
 
-- **`jobs`**: `id`, `queue` (`default`, `ai`, `dispatch`), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
+- **`jobs`**: `id`, `queue` (`default`; `ai` is reserved), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
 - **`idempotency_keys`**: `org_id`, `user_id`, `key`, `request_hash`, `response`, `expires_at` (24 h).
 - **`login_attempts`**: `kind`, `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
 
@@ -354,7 +363,9 @@ With no context set, queries return no rows, so a mistake fails closed.
 | Web request | Set `app.user_id`, read that user's `role_assignments`, then set `app.org_id` only if membership is confirmed |
 | `role_assignments`, `organizations` | An extra read policy lets users see their own memberships |
 | Agent request | A narrow `SECURITY DEFINER` function maps a credential hash to its computer and organization; the same applies to enrollment |
-| Worker and dispatcher | Claim a job from `jobs`, which has no tenant policy and holds only IDs, then set `app.org_id` from it |
+| Worker | Claims a job from `jobs`, which has no tenant policy and holds only IDs, then sets `app.org_id` from it |
+| Dispatcher | `open_action_organizations()` returns only the IDs of organizations with open requests. It then works in one organization at a time |
+| AI client | The organization comes from the signed token, and the session must exist there |
 | Scheduled sweeps | The worker role may list organization IDs, then processes each in its own transaction |
 | Partitions | No direct grants; all access goes through the parent table, where the policy applies |
 
@@ -364,14 +375,15 @@ Row-level security isolates **organizations**. Lab-level permissions are enforce
 
 | Table | `app_api` | `app_worker` | `app_dispatcher` |
 |---|---|---|---|
-| Labs, computers, rules, roles | read/write | read | read |
+| Labs, computers, rules, roles | read/write | read | read computers and roles |
+| `action_policies`, `mcp_sessions` | read/write | – | read policies |
 | `metric_samples` | insert, read | read, manage through functions | – |
 | `health_findings` | read, close | read/write | – |
 | `alerts` | read, update | read/write | – |
 | `diagnoses`, `diagnosis_steps` | read, create | read/write | – |
 | `ai_egress_records` | read | insert, read; update through a function | – |
 | Organization settings, process selections, pauses | read/write | read | read |
-| `action_requests` | read, create, update status | read | read, update status |
+| `action_requests` | read, create, update status | – | read, update status |
 | `action_approvals` | read, **insert** | – | read |
 | `action_commands` | read, update delivery and results | – | read, **insert**, update |
 | `audit_events` | read; append by function | append by function | append by function |

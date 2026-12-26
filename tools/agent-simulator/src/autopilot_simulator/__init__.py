@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+from autopilot_action_catalog import CATALOG
 from autopilot_contracts import FINGERPRINT_HEADER
 
 GIB = 1024**3
@@ -59,20 +60,28 @@ class Report:
 
 
 class SimulatedComputer:
-    def __init__(self, http: httpx.AsyncClient, report: Report, name: str, scenario: str) -> None:
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        report: Report,
+        name: str,
+        scenario: str,
+        executor: bool = False,
+    ) -> None:
         self.http = http
         self.report = report
         self.name = name
         self.scenario = scenario
         self.headers = {FINGERPRINT_HEADER: fingerprint(name)}
         self.process_keys: list[str] = []
+        self.executor = executor
 
     async def post(self, path: str, body: dict[str, Any]) -> httpx.Response:
         started = time.perf_counter()
         response = await self.http.post(
             f"/agent/v1{path}", json={"protocol_version": 1, **body}, headers=self.headers
         )
-        self.report.seconds.setdefault(path, []).append(time.perf_counter() - started)
+        self.report.seconds.setdefault(path.split("/")[1], []).append(time.perf_counter() - started)
         self.report.statuses[response.status_code] += 1
         return response
 
@@ -93,9 +102,29 @@ class SimulatedComputer:
         return response.status_code == 201
 
     async def heartbeat(self) -> None:
-        response = await self.post("/heartbeat", {"agent_version": "0.0.0-simulated"})
+        body: dict[str, Any] = {"agent_version": "0.0.0-simulated"}
+        if self.executor:
+            body["executor"] = {
+                "version": "0.0.0-simulated",
+                "actions": {action.key: action.version for action in CATALOG.values()},
+            }
+        response = await self.post("/heartbeat", body)
         if response.status_code == 200:
             self.process_keys = response.json()["config"]["process_keys"]
+            if command := response.json().get("command"):
+                await self.pretend(command["command_id"])
+
+    async def pretend(self, command_id: str) -> None:
+        """Answer a command without checking it or doing anything."""
+        for status in ("accepted", "succeeded"):
+            await self.post(
+                f"/commands/{command_id}/events",
+                {
+                    "status": status,
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "result": {"code": "ok"},
+                },
+            )
 
     async def send(self, minutes: int = 1) -> None:
         now = datetime.now(UTC).replace(second=0, microsecond=0)
@@ -130,13 +159,15 @@ class SimulatedComputer:
             await copy.heartbeat()
 
     async def live(self, until: float) -> None:
-        beat = asyncio.get_running_loop().time() + random.uniform(0, 30)
+        # Real agents wait 30 seconds. Someone who tries out maintenance should not have to.
+        every = 5 if self.executor else 30
+        beat = asyncio.get_running_loop().time() + random.uniform(0, every)
         upload = beat + random.uniform(0, 30)
         while (now := min(beat, upload)) < until:
             await asyncio.sleep(max(0, now - asyncio.get_running_loop().time()))
             if beat <= upload:
                 await self.heartbeat()
-                beat += 30
+                beat += every
             else:
                 await self.send()
                 upload += 60
@@ -148,7 +179,11 @@ async def simulate(args: argparse.Namespace, token: str) -> Report:
     async with httpx.AsyncClient(base_url=args.server, limits=limits, timeout=30) as http:
         computers = [
             SimulatedComputer(
-                http, report, f"{args.prefix}-{n:04}", args.scenario[(n - 1) % len(args.scenario)]
+                http,
+                report,
+                f"{args.prefix}-{n:04}",
+                args.scenario[(n - 1) % len(args.scenario)],
+                args.executor,
             )
             for n in range(1, args.count + 1)
         ]
@@ -188,6 +223,11 @@ def main() -> int:
     parser.add_argument("--backfill", type=int, default=15, help="minutes of history to send first")
     parser.add_argument("--prefix", default="SIM", help="start of the computer names")
     parser.add_argument("--scenario", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
+    parser.add_argument(
+        "--executor",
+        action="store_true",
+        help="act as if the maintenance program were installed; use with --seconds",
+    )
     args = parser.parse_args()
     print("Paste an enrollment token, then press Enter:", file=sys.stderr)
     report = asyncio.run(simulate(args, sys.stdin.readline().strip()))

@@ -8,12 +8,14 @@ from uuid import UUID, uuid4
 import pytest
 from autopilot_server import audit
 from autopilot_server.api.agent import current_agent
+from autopilot_server.api.ai import AiClient
 from autopilot_server.api.deps import (
     RequireOrg,
     current_session,
     pending_session,
     public_route,
 )
+from autopilot_server.api.internal import our_service
 from autopilot_server.db.context import set_organization, set_user
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
@@ -49,6 +51,13 @@ def test_every_route_declares_how_it_is_protected(world: Any) -> None:
         if in_org:
             assert any(isinstance(call, RequireOrg) for call in found), context.path
         else:
+            path = context.path or ""
+            if path.startswith("/ai/"):
+                assert any(isinstance(call, AiClient) for call in found), path
+                continue
+            if path.startswith("/internal/"):
+                assert our_service in found, path
+                continue
             guards = {public_route, current_session, pending_session}
             if (context.path or "").startswith("/agent/"):
                 guards = {public_route, current_agent}
@@ -60,13 +69,20 @@ def test_every_route_declares_how_it_is_protected(world: Any) -> None:
 def test_no_organization_route_is_reachable_from_another_organization(world: Any) -> None:
     mine, theirs = world.college("Mine"), world.college("Theirs")
     lab = theirs.add_lab("Secret lab")
-    computer = world.device(theirs, lab, "Secret PC").id
+    device = world.device(theirs, lab, "Secret PC")
+    theirs.maintain("sync_time")
+    device.heartbeat(executor=True)
+    computer = device.id
+    request = theirs.ask(computer, "sync_time").json()["id"]
+    session = theirs.ai_session()["id"]
     routes = org_routes(world.app)
     assert len(routes) > 15
     for method, path in routes:
         target = path.removeprefix("/api/v1").replace("{org_id}", theirs.id)
         target = target.replace("{lab_id}", lab).replace("{user_id}", theirs.admin.id)
         target = target.replace("{computer_id}", computer).replace("{token_id}", str(uuid4()))
+        target = target.replace("{request_id}", request).replace("{session_id}", session)
+        target = target.replace("{action_key}", "sync_time")
         target = target.replace("{invitation_id}", str(uuid4())).replace("{grant_id}", str(uuid4()))
         response = mine.admin.call(method, target, {} if method != "GET" else None)
         # A missing organization gives the same answer, so nothing is revealed.
@@ -123,12 +139,12 @@ async def test_queries_without_any_filter_stay_inside_the_organization(
     tables = [t for t in await tenant_tables(engine) if t != "jobs"]
     async with engine.begin() as conn:
         for table in tables:
-            count = await conn.scalar(text(f"SELECT count(*) FROM {table}"))  # noqa: S608
+            count = await conn.scalar(text(f"SELECT count(*) FROM {table}"))
             assert count == 0, f"{table} is readable without an organization"
         assert await conn.scalar(text("SELECT count(*) FROM organizations")) == 0
         await set_organization(conn, UUID(mine.id))
         for table in tables:
-            seen = await conn.scalars(text(f"SELECT DISTINCT org_id FROM {table}"))  # noqa: S608
+            seen = await conn.scalars(text(f"SELECT DISTINCT org_id FROM {table}"))
             assert set(seen.all()) <= {UUID(mine.id)}, table
         names = await conn.scalars(text("SELECT name FROM labs"))
         assert names.all() == ["A"]
@@ -199,6 +215,13 @@ async def test_the_database_refuses_writes_into_another_organization(
         "UPDATE computers SET org_id = org_id",
         "UPDATE computers SET fingerprint_hash = 'x'",
         "SELECT maintain_metric_partitions()",
+        "INSERT INTO action_commands DEFAULT VALUES",
+        "UPDATE action_commands SET envelope = 'x'",
+        "UPDATE action_requests SET params = '{}'",
+        "UPDATE action_approvals SET decision = 'approved'",
+        "DELETE FROM action_requests",
+        "UPDATE mcp_sessions SET expires_at = now()",
+        "SELECT open_action_organizations()",
     ],
 )
 async def test_the_api_login_cannot(world: Any, engine_for: EngineFor, statement: str) -> None:
@@ -216,7 +239,7 @@ async def test_background_processes_cannot_read_accounts(
 ) -> None:
     with pytest.raises(ProgrammingError, match="permission denied"):
         async with engine_for(role).connect() as conn:
-            await conn.execute(text(f"SELECT 1 FROM {table}"))  # noqa: S608
+            await conn.execute(text(f"SELECT 1 FROM {table}"))
 
 
 async def test_audit_events_need_an_organization(world: Any, engine_for: EngineFor) -> None:

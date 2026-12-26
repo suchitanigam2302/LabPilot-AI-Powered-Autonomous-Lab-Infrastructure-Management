@@ -1,0 +1,39 @@
+[Unit]
+Description=AI Lab Autopilot maintenance executor (signed, allowlisted actions only)
+ConditionPathExists=/var/lib/autopilot-executor/config.json
+
+[Service]
+ExecStart=/opt/autopilot-executor/bin/autopilot-executor run
+Restart=on-failure
+RestartSec=30
+StateDirectory=autopilot-executor
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=200M
+
+# Root is needed to restart services and to delete old files of any account.
+# Everything else is taken away. There is no network at all.
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_CHOWN
+ProtectSystem=strict
+ReadWritePaths=/tmp /var/tmp /var/lib/autopilot-exchange -/run/chrony
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

@@ -5,10 +5,12 @@ import { ActionButton, Notice } from './components/ui'
 import { useSession } from './lib/session'
 import { Account } from './pages/Account'
 import { AuditLog, Settings } from './pages/Admin'
+import { AiAccess } from './pages/AiAccess'
 import { Computer, Report } from './pages/Computer'
 import { Computers } from './pages/Computers'
 import { Home } from './pages/Home'
 import { Labs } from './pages/Labs'
+import { Maintenance, MaintenanceRequest, MaintenanceSettings } from './pages/Maintenance'
 import { Members } from './pages/Members'
 import { OrganizationLayout } from './pages/Organization'
 import { AcceptInvitation, Register, SignIn } from './pages/SignIn'
@@ -61,6 +63,10 @@ export function AppRoutes() {
           <Route path="computers" element={<Computers />} />
           <Route path="computers/:computerId" element={<Computer />} />
           <Route path="computers/:computerId/report" element={<Report />} />
+          <Route path="maintenance" element={<Maintenance />} />
+          <Route path="maintenance/settings" element={<MaintenanceSettings />} />
+          <Route path="maintenance/:requestId" element={<MaintenanceRequest />} />
+          <Route path="ai" element={<AiAccess />} />
           <Route path="members" element={<Members />} />
           <Route path="support" element={<SupportAccess />} />
           <Route path="audit" element={<AuditLog />} />

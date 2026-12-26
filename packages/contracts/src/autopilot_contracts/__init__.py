@@ -7,6 +7,7 @@ agent cannot make an older server store something extra.
 
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
+from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -15,6 +16,10 @@ FINGERPRINT_HEADER = "X-Agent-Fingerprint"
 MAX_SAMPLES = 60
 MAX_BODY_BYTES = 256 * 1024
 MAX_SAMPLE_AGE_HOURS = 24
+# Command envelopes: a JWT signed with Ed25519 and valid for a few minutes.
+ENVELOPE_TYPE = "ala-cmd+jwt"
+ENVELOPE_SECONDS = 300
+MAX_ENVELOPE_CHARS = 8192
 
 OsFamily = Literal["windows", "linux"]
 Fingerprint = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
@@ -52,19 +57,41 @@ class EnrollRequest(AgentRequest):
 
 class EnrollResponse(Message):
     computer_id: str
+    org_id: str
     credential: str
     server_time: datetime
+
+
+ActionKey = Annotated[str, Field(pattern=r"^[a-z_]{1,50}$")]
+
+
+class ExecutorStatus(Message):
+    """What the separate maintenance program on this computer can do."""
+
+    version: ShortText
+    # Action keys with their versions.
+    actions: Annotated[dict[ActionKey, int], Field(max_length=50)]
+
+
+class Command(Message):
+    """A signed command. The agent passes it on without being able to change it."""
+
+    command_id: UUID
+    envelope: Annotated[str, Field(max_length=MAX_ENVELOPE_CHARS)]
 
 
 class HeartbeatRequest(AgentRequest):
     agent_version: ShortText
     boot_time: AwareDatetime | None = None
+    # Null when the maintenance program is not installed.
+    executor: ExecutorStatus | None = None
 
 
 class HeartbeatResponse(Message):
     server_time: AwareDatetime
     monitoring_enabled: bool
     config: AgentConfig
+    command: Command | None = None
 
 
 class Volume(Message):
@@ -137,15 +164,59 @@ class SnapshotRequest(AgentRequest):
     system_processes: Annotated[list[ProcessReading], Field(max_length=50)] | None = None
 
 
+class CommandClaims(BaseModel):
+    """The signed content of a command envelope. It names an action and never contains code."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    iss: Literal["autopilot-dispatcher"]
+    aud: Literal["autopilot-executor"]
+    command_id: UUID
+    action_request_id: UUID
+    org_id: UUID
+    computer_id: UUID
+    action_key: ActionKey
+    action_version: int
+    params: dict[str, Any]
+    iat: int
+    exp: int
+
+
+CommandState = Literal["accepted", "rejected", "succeeded", "failed", "unknown"]
+
+
+class CommandResult(Message):
+    """Codes and counts only. Program output could contain personal data."""
+
+    code: Annotated[str, Field(pattern=r"^[a-z_]{1,50}$")]
+    metrics: Annotated[
+        dict[ActionKey, Annotated[int, Field(ge=0, lt=2**60)]], Field(max_length=10)
+    ] = {}
+
+
+class CommandEvent(AgentRequest):
+    status: CommandState
+    occurred_at: AwareDatetime
+    result: CommandResult
+
+
 __all__ = [
+    "ENVELOPE_SECONDS",
+    "ENVELOPE_TYPE",
     "FINGERPRINT_HEADER",
     "MAX_BODY_BYTES",
     "MAX_SAMPLES",
     "MAX_SAMPLE_AGE_HOURS",
     "PROTOCOL_VERSION",
     "AgentConfig",
+    "Command",
+    "CommandClaims",
+    "CommandEvent",
+    "CommandResult",
+    "CommandState",
     "EnrollRequest",
     "EnrollResponse",
+    "ExecutorStatus",
     "HeartbeatRequest",
     "HeartbeatResponse",
     "Inventory",

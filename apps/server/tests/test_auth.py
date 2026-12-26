@@ -108,7 +108,7 @@ def test_guessing_passwords_is_limited_even_in_parallel(world: Any) -> None:
 )
 def test_ended_sessions_stop_working(world: Any, change: str) -> None:
     person = world.person().register()
-    world.sql(f"UPDATE sessions SET {change} WHERE user_id = $1::uuid", person.id)  # noqa: S608
+    world.sql(f"UPDATE sessions SET {change} WHERE user_id = $1::uuid", person.id)
     assert code_of(person.get("/me")) == (401, "not_authenticated")
 
 

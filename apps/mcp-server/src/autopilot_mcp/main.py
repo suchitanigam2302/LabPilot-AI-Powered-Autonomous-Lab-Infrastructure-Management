@@ -1,17 +1,21 @@
-import sys
-
 import uvicorn
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.applications import Starlette
 
-from autopilot_mcp.server import Settings, create_server
+from autopilot_mcp.config import Settings
+from autopilot_mcp.server import create_server
+
+
+def create_app(settings: Settings) -> Starlette:
+    return create_server(settings).streamable_http_app(
+        # Every request stands alone, so one client's token can never serve another.
+        stateless_http=True,
+        json_response=True,
+        max_request_body_size=64 * 1024,
+        transport_security=TransportSecuritySettings(allowed_hosts=settings.mcp_allowed_hosts),
+    )
 
 
 def main() -> None:
     settings = Settings()
-    if settings.app_env not in ("development", "test"):
-        # Fail closed until token verification exists (Phase 4).
-        sys.exit("The MCP server has no authentication yet and runs in development only.")
-    app = create_server().streamable_http_app(
-        transport_security=TransportSecuritySettings(allowed_hosts=settings.mcp_allowed_hosts),
-    )
-    uvicorn.run(app, host=settings.mcp_host, port=settings.mcp_port)
+    uvicorn.run(create_app(settings), host=settings.mcp_host, port=settings.mcp_port)

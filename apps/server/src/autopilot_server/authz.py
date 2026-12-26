@@ -2,6 +2,8 @@
 
 from enum import StrEnum
 
+from autopilot_action_catalog import Risk
+
 
 class Role(StrEnum):
     VIEWER = "viewer"
@@ -22,21 +24,38 @@ class Permission(StrEnum):
     LABS_ARCHIVE = "labs:archive"
     COMPUTERS_READ = "computers:read"
     COMPUTERS_MANAGE = "computers:manage"
+    ACTIONS_READ = "actions:read"
+    ACTIONS_REQUEST = "actions:request"
+    MCP_USE = "mcp:use"
 
 
 # From least to most powerful.
 ROLE_ORDER = (Role.VIEWER, Role.TECHNICIAN, Role.LAB_ADMIN, Role.ORG_ADMIN)
 
-_VIEWER = frozenset({Permission.ORG_READ, Permission.LABS_READ, Permission.COMPUTERS_READ})
+_VIEWER = frozenset(
+    {
+        Permission.ORG_READ,
+        Permission.LABS_READ,
+        Permission.COMPUTERS_READ,
+        Permission.ACTIONS_READ,
+    }
+)
+_TECHNICIAN = _VIEWER | {Permission.ACTIONS_REQUEST, Permission.MCP_USE}
 PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.VIEWER: _VIEWER,
-    # Technicians gain alert and diagnosis permissions with those features.
-    Role.TECHNICIAN: _VIEWER,
-    Role.LAB_ADMIN: _VIEWER | {Permission.LABS_UPDATE, Permission.COMPUTERS_MANAGE},
+    Role.TECHNICIAN: _TECHNICIAN,
+    Role.LAB_ADMIN: _TECHNICIAN | {Permission.LABS_UPDATE, Permission.COMPUTERS_MANAGE},
     Role.ORG_ADMIN: frozenset(Permission),
 }
 # Approved support staff can look, but never change anything.
 SUPPORT_ROLE = Role.VIEWER
+
+# The least powerful role that may approve an action of each risk.
+APPROVER: dict[Risk, Role] = {
+    "low": Role.TECHNICIAN,
+    "medium": Role.LAB_ADMIN,
+    "high": Role.ORG_ADMIN,
+}
 
 
 def highest(*roles: Role | None) -> Role | None:
@@ -46,3 +65,7 @@ def highest(*roles: Role | None) -> Role | None:
 
 def allows(role: Role | None, permission: Permission) -> bool:
     return role is not None and permission in PERMISSIONS[role]
+
+
+def may_approve(role: Role | None, risk: Risk) -> bool:
+    return role is not None and ROLE_ORDER.index(role) >= ROLE_ORDER.index(APPROVER[risk])

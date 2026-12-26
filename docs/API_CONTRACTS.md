@@ -9,8 +9,8 @@ Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 |---|---|---|---|
 | `/api/v1` | Web app | Session cookie | Yes |
 | `/agent/v1` | Monitor agents | Device credential | Yes |
-| `/ai/v1` | MCP server, for one diagnosis | Delegated token | No, blocked at the proxy |
-| `/internal/v1` | Worker, MCP server | Service secret | No, blocked at the proxy |
+| `/ai/v1` | MCP server, for one AI client | Exchanged token | No, blocked at the proxy |
+| `/internal/v1` | MCP server | Service secret | No, blocked at the proxy |
 
 A credential for one surface is never accepted on another.
 
@@ -20,7 +20,7 @@ A credential for one surface is never accepted on another.
 - Unknown request fields are rejected with `422` on `/api`, `/ai` and `/internal`. The agent API ignores them, for compatibility with newer agents.
 - **Pagination** uses cursors: `?limit=50&cursor=...` returns `{"items": [], "next_cursor": null}`. The maximum limit is 200.
 - **CSRF:** cookie-authenticated writes need an `X-CSRF-Token` header and a matching `Origin`.
-- **Idempotency:** creating a diagnosis or action request requires an `Idempotency-Key` header. Reusing a key with a different body returns `409`.
+- **Repeats:** an identical open action request returns `409 duplicate_request`, so a double click cannot ask twice.
 - **Tracing:** every response has an `X-Request-ID`.
 - **Versioning:** additive changes stay in `v1`; breaking changes need a new prefix.
 
@@ -30,11 +30,11 @@ Errors use `application/problem+json` (RFC 9457):
 
 ```json
 {
-  "type": "https://docs.example.com/errors/approval_not_allowed",
-  "title": "Approval not allowed",
+  "type": "about:blank",
+  "title": "Forbidden",
   "status": 403,
-  "code": "approval_not_allowed",
-  "detail": "High-risk actions must be approved by a different administrator.",
+  "code": "distinct_approver_required",
+  "detail": "Another administrator must approve this request.",
   "request_id": "0199a1b2-0000-7000-8000-000000000000"
 }
 ```
@@ -42,11 +42,11 @@ Errors use `application/problem+json` (RFC 9457):
 | Status | Example codes |
 |---|---|
 | 401 | `not_authenticated`, `session_expired`, `credential_revoked`, `mfa_required`, `invalid_credentials` |
-| 403 | `permission_denied`, `approval_not_allowed`, `reauthentication_required`, `mfa_setup_required`, `csrf_failed`, `origin_not_allowed`, `organization_suspended`, `maintenance_disabled`, `monitoring_disabled`, `ai_disabled` |
+| 403 | `permission_denied`, `distinct_approver_required`, `reauthentication_required`, `mfa_setup_required`, `csrf_failed`, `origin_not_allowed`, `organization_suspended`, `maintenance_disabled`, `monitoring_disabled`, `ai_disabled` |
 | 404 | `not_found`; also used for resources outside the caller's scope |
-| 409 | `invalid_state`, `duplicate_request`, `identity_conflict`, `idempotency_conflict` |
+| 409 | `invalid_state`, `duplicate_request`, `request_changed`, `identity_conflict`, `executor_not_installed`, `action_not_supported`, `limit_reached`, `proposal_limit_reached` |
 | 411, 413 | `length_required`, `request_too_large`: bodies need a `Content-Length` of at most 256 KB |
-| 422 | `validation_failed`, with a list of fields |
+| 422 | `validation_failed`, with a list of fields; `invalid_params` for an action |
 | 426 | `agent_upgrade_required` |
 | 429 | `rate_limited`, `diagnosis_quota_exceeded`; includes `Retry-After` |
 | 503 | `temporarily_unavailable` |
@@ -77,7 +77,11 @@ Paths below `/orgs/{org_id}` are written as `…`. The organization is always ex
 | `GET …/support-access` | org_admin | List support requests |
 | `POST …/support-access/{id}/approve`, `/deny`, `/revoke` | org_admin | Decide on or end support access |
 | `PUT, DELETE …/members/{user_id}/roles` | org_admin | Change or remove access |
-| `PUT …/maintenance` | org_admin | Turn the maintenance switch on or off; requires a reason |
+| `GET, PUT …/maintenance` | org_admin | See or change the maintenance switch, the two-person rule and allowed actions; requires a reason |
+| `PUT …/action-policies/{action_key}` | org_admin | Allow or forbid one action; requires a reason |
+| `PUT …/mcp-access` | org_admin | Allow or forbid AI clients; requires a reason |
+| `GET, POST …/mcp-sessions` | technician | List AI clients (an org_admin sees everyone's), or connect one; the token is shown once |
+| `DELETE …/mcp-sessions/{id}` | technician | Disconnect your own AI client; an org_admin can disconnect any |
 | `PUT …/monitoring` | org_admin | Turn all monitoring on or off; requires a reason |
 | `GET, PUT …/process-monitoring` | org_admin | See the catalog with explanations; turn on or off and select keys; requires a reason |
 | `PUT …/ai-settings` | org_admin | Turn AI diagnosis on or off and set the daily limit; requires a reason |
@@ -95,11 +99,11 @@ Turning monitoring off:
 { "enabled": true, "process_keys": ["antimalware_engine", "os_update"], "reason": "Investigating slow mornings" }
 ```
 
-A key outside the catalog returns `422`. There is no field for a custom process name. Turning on process monitoring, AI diagnosis or maintenance requires a recent password confirmation. Turning anything **off** never does, so stopping is always quick.
+A key outside the catalog returns `422`. There is no field for a custom process name. Turning on process monitoring, AI diagnosis, AI clients, maintenance or an action, and turning off the two-person rule, requires a recent password confirmation. Turning any of these features **off** never does, so stopping is always quick.
 
 **Registration.** `OPEN_REGISTRATION` controls whether anyone can create an account and an organization. It is on in local development and **off by default everywhere else**, because email addresses are not verified yet. With it off, people join by invitation, and an operator command creates an organization and invites its first administrator.
 
-The `maintenance` and `ai-settings` routes are not implemented yet. Each arrives with the feature it controls, so nobody consents to something that does not exist.
+The `ai-settings` route is not implemented yet. It arrives with AI diagnosis, so nobody consents to something that does not exist.
 
 ## 4. Web API: operations
 
@@ -135,7 +139,7 @@ The `maintenance` and `ai-settings` routes are not implemented yet. Each arrives
 
 Gaps are omitted rather than filled, so charts show missing data honestly.
 
-### Alerts
+### Alerts (planned)
 
 | Method and path | Minimum role | Purpose |
 |---|---|---|
@@ -147,7 +151,7 @@ Gaps are omitted rather than filled, so charts show missing data honestly.
 
 Alerts resolve when the condition clears. People can acknowledge but not close them, so an alert's status always reflects the machine.
 
-### Diagnoses
+### Diagnoses (planned)
 
 | Method and path | Minimum role | Purpose |
 |---|---|---|
@@ -189,20 +193,18 @@ Completed response:
 
 | Method and path | Minimum role | Purpose |
 |---|---|---|
-| `GET …/action-catalog` | technician | Actions, parameter schemas, risk and organization policy |
-| `PUT …/action-policies/{action_key}` | org_admin | Enable, disable or set auto-approval (low risk only) |
-| `POST …/action-requests` | technician | Create a request |
-| `GET …/action-requests` | viewer | Filter by status, computer and requester |
-| `GET …/action-requests/{id}` | viewer | Includes decision, result and timeline |
+| `GET …/computers/{id}/available-actions` | viewer | Actions with parameter schemas and risk, or `blocked_by` with the reason that there are none |
+| `POST …/computers/{id}/action-requests` | technician | Create a request |
+| `GET …/action-requests` | viewer | Filter by `status` and `computer_id` |
+| `GET …/action-requests/{id}` | viewer | Includes decision, result, timeline and what the caller may do |
 | `POST …/action-requests/{id}/approve` | by risk | **Browser session only** |
 | `POST …/action-requests/{id}/reject` | by risk | **Browser session only**; requires a comment |
-| `POST …/action-requests/{id}/cancel` | requester or lab_admin | Before dispatch only; browser session only |
+| `POST …/action-requests/{id}/cancel` | requester or lab_admin | Until the computer has received it; browser session only |
 
 Create:
 
 ```json
 {
-  "computer_id": "0199…",
   "action_key": "clear_temp_files",
   "params": {"min_age_days": 14},
   "reason": "Disk at 96%"
@@ -215,7 +217,7 @@ Approve:
 { "request_hash": "sha256:4f1c…", "comment": "Confirmed with the lab instructor" }
 ```
 
-The client sends back the hash of the request it displayed. If it does not match, the API returns `409`, so an administrator can never approve something other than what they saw.
+The client sends back the hash of the request it displayed. If it does not match, the API returns `409 request_changed`, so an administrator can never approve something other than what they saw.
 
 The response to creating or approving a request never says that the action has run. Clients poll `GET …/action-requests/{id}`.
 
@@ -234,7 +236,7 @@ Every request except `enroll` needs two headers:
 | `POST /agent/v1/heartbeat` | `200` | – |
 | `POST /agent/v1/metrics` | `202` | 60 samples |
 | `POST /agent/v1/snapshot` | `202` | – |
-| `POST /agent/v1/commands/{command_id}/events` | `202` | **Phase 6.** Not implemented |
+| `POST /agent/v1/commands/{command_id}/events` | `202` | – |
 
 All requests are limited to 256 KB, and to 40 per minute per computer and API process. A college often shares one public IP address, so the per-IP limit counts only failed enrollments.
 
@@ -255,7 +257,7 @@ The models are in [`packages/contracts`](../packages/contracts/src/autopilot_con
 ```
 
 ```json
-{ "computer_id": "0199…", "credential": "ald_…", "server_time": "2026-12-26T09:00:00Z" }
+{ "computer_id": "0199…", "org_id": "0199…", "credential": "ald_…", "server_time": "2026-12-26T09:00:00Z" }
 ```
 
 Enrolling a fingerprint that is already active in the organization returns `409 identity_conflict`. A lab_admin must retire the old record first, which prevents a stolen token from silently taking over a computer.
@@ -263,16 +265,22 @@ Enrolling a fingerprint that is already active in the organization returns `409 
 ### Heartbeat
 
 ```json
-{ "protocol_version": 1, "agent_version": "0.1.0", "boot_time": "2026-12-26T03:10:00Z" }
+{ "protocol_version": 1, "agent_version": "0.1.0", "boot_time": "2026-12-26T03:10:00Z",
+  "executor": { "version": "0.1.0", "actions": { "sync_time": 1, "clear_temp_files": 1 } } }
 ```
+
+`executor` is null when the maintenance program is not installed. Such a computer is never given a command.
 
 ```json
 {
   "server_time": "2026-12-26T09:00:30Z",
   "monitoring_enabled": true,
-  "config": {"heartbeat_seconds": 30, "snapshot_seconds": 300, "process_keys": []}
+  "config": {"heartbeat_seconds": 30, "snapshot_seconds": 300, "process_keys": []},
+  "command": {"command_id": "0199…", "envelope": "eyJ…"}
 }
 ```
+
+`command` is usually null. It is offered again until the computer accepts it or it expires, and the computer ignores repeats.
 
 The settings are small, so each reply carries all of them and there is no separate config route.
 
@@ -317,7 +325,7 @@ Both parts are optional. The schema has no field for a process name, path, PID, 
 - While monitoring is off, the reply is `403 monitoring_disabled`, and the agent deletes its buffer. After resuming, samples from the paused period are rejected.
 - Samples more than 5 minutes in the future or older than 25 hours are rejected. Agents keep 24 hours.
 
-### Command envelope (Phase 6, not implemented)
+### Command envelope
 
 A compact JWS with a fixed `EdDSA` algorithm, header type `ala-cmd+jwt` and a `kid` naming the key:
 
@@ -339,7 +347,7 @@ A compact JWS with a fixed `EdDSA` algorithm, header type `ala-cmd+jwt` and a `k
 
 There is no field for command text, scripts, paths or URLs.
 
-### Command events (Phase 6, not implemented)
+### Command events
 
 ```json
 {
@@ -350,57 +358,59 @@ There is no field for command text, scripts, paths or URLs.
 ```
 
 - `status` is `accepted`, `rejected`, `succeeded`, `failed` or `unknown`.
-- `result` has a fixed schema for each action. Raw command output is never sent, because it could contain personal data or prompt-injection text.
+- `code` comes from a fixed list, and each action has a fixed list of `metrics`. The server discards everything else. Raw command output is never sent, because it could contain personal data or prompt-injection text.
 - Events for a command that belongs to another computer return `404`.
 
 ## 6. AI API
 
-Only the MCP server calls these routes, using a delegated token for one computer and one diagnosis. Responses contain only the [fields allowed for Gemini](ARCHITECTURE.md#75-data-sent-to-google), except for the computer and request IDs, which the worker replaces with aliases.
+Only the MCP server calls these routes, with an exchanged token. The response models are in [`ai.py`](../packages/contracts/src/autopilot_contracts/ai.py) and hold IDs, numbers and fixed texts, never names or addresses.
 
 | Method and path | Scope |
 |---|---|
+| `GET /ai/v1/labs`, `/labs/{id}` | `computers:read` |
+| `GET /ai/v1/computers` | `computers:read` |
 | `GET /ai/v1/computers/{id}/summary` | `computers:read` |
-| `GET /ai/v1/computers/{id}/services` | `computers:read` |
 | `GET /ai/v1/computers/{id}/system-processes` | `computers:read` |
 | `GET /ai/v1/computers/{id}/metric-summary` | `metrics:read` |
 | `GET /ai/v1/computers/{id}/lab-comparison` | `metrics:read` |
-| `GET /ai/v1/computers/{id}/alerts` | `alerts:read` |
+| `GET /ai/v1/computers/{id}/diagnostic-report` | `metrics:read` |
 | `GET /ai/v1/computers/{id}/available-actions` | `actions:read` |
 | `GET /ai/v1/computers/{id}/action-history` | `actions:read` |
 | `GET /ai/v1/action-requests/{id}` | `actions:read` |
 | `POST /ai/v1/action-proposals` | `actions:propose` |
 
 - Response models are separate from the web models, so adding a field to a web page can never expose it to AI.
-- Every call checks that AI diagnosis and monitoring are still on and that the diagnosis is still running.
-- `system-processes` returns `not_enabled` when process monitoring is off.
+- Every call checks that the session is active, that AI clients and monitoring are on, and the person's current role.
+- Every authorized call is audited, including those that then fail.
+- `system-processes` returns `available: false` when process monitoring is off.
 
 ## 7. Internal API
 
-| Method and path | Caller | Purpose |
-|---|---|---|
-| `POST /internal/v1/diagnoses/{id}/mcp-token` | Worker | Token for the MCP server; only while the diagnosis is running |
-| `POST /internal/v1/token-exchange` | MCP server | Exchange an MCP token for an `/ai/v1` token with the same or narrower rights |
-| `GET /internal/v1/jwks.json` | MCP server | Public keys for verifying tokens |
+| Method and path | Purpose |
+|---|---|
+| `POST /internal/v1/token-exchange` | Exchange an AI client's token for an `/ai/v1` token with the same rights and at most 5 minutes |
+| `GET /internal/v1/jwks.json` | Public key for verifying tokens |
 
-Delegated token claims:
+Claims of an exchanged token:
 
 ```json
 {
-  "iss": "https://api.internal",
-  "aud": "ai-api",
-  "sub": "user:0199…",
-  "act": {"sub": "service:ai-diagnosis"},
+  "iss": "autopilot-api",
+  "aud": "autopilot-ai-api",
+  "sub": "0199…",
   "org_id": "0199…",
-  "computer_id": "0199…",
-  "diagnosis_id": "0199…",
-  "scope": "computers:read metrics:read alerts:read actions:read actions:propose",
-  "exp": 1798275900
+  "sid": "0199…",
+  "scope": "actions:read computers:read metrics:read",
+  "iat": 1798275600,
+  "exp": 1798275900,
+  "jti": "0199…"
 }
 ```
 
-- Effective permission is the **intersection** of the token's scopes, the computer restriction and the user's *current* role. Removing a user's role takes effect at once.
-- `act` marks the caller as AI. The server sets `requester_type = "ai"` from it, and the client cannot override this.
-- Delegated tokens work only on `/ai/v1`. All other routes refuse them, so a new web route cannot be exposed to AI by accident.
+- Effective permission is the **intersection** of the token's scopes and the person's *current* role. Removing a role takes effect at once.
+- Requests made with such a token are always recorded as `requester_type = "ai"`. The client cannot override this.
+- These tokens work only on `/ai/v1`. All other routes refuse them, so a new web route cannot be exposed to AI by accident.
+- The planned diagnosis worker gets its own route for tokens that are also bound to one computer.
 
 ## 8. Contract tests
 

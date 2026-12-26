@@ -1,6 +1,6 @@
 # AI Lab Autopilot: Architecture
 
-Status: hosting, AI data-sharing and process-monitoring decisions finalized on 2026-12-26. Remaining security decisions are listed in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md#62-open-security-decisions). Phases 0 (foundation), 1 (identity and organizations) and 2 (computer monitoring) are implemented.
+Status: hosting, AI data-sharing and process-monitoring decisions finalized on 2026-12-26. Remaining security decisions are listed in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md#62-open-security-decisions). Phases 0 (foundation), 1 (identity and organizations), 2 (computer monitoring) and 3 (secure MCP operations) are implemented. Alerts (section 6) and the Gemini diagnosis (section 7) are not.
 Last updated: 2026-12-26
 
 | Document | Covers |
@@ -9,6 +9,7 @@ Last updated: 2026-12-26
 | [API_CONTRACTS.md](API_CONTRACTS.md) | HTTP contracts for the web app, agents and internal services |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Tables, tenant isolation, retention |
 | [MCP_SPECIFICATION.md](MCP_SPECIFICATION.md) | MCP tools, resources, prompts and authorization |
+| [ACTION_CATALOG.md](ACTION_CATALOG.md) | Everything the platform can do to a computer |
 | [PROCESS_CATALOG.md](PROCESS_CATALOG.md) | System processes that can be monitored, and why |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Build order, dependencies, testing strategy, risks, open decisions |
 
@@ -22,7 +23,7 @@ Five rules shape the whole design:
 2. **No command text crosses any boundary.** The system transmits an action *key* and typed parameters. The code that runs is already installed on the computer.
 3. **The computer has the last word.** The executor on each machine independently checks the signature, target, expiry, allowlist and parameters.
 4. **Every tenant-owned row carries `org_id`,** and PostgreSQL enforces isolation even if application code forgets to.
-5. **Collect and share the minimum.** Process monitoring and AI diagnosis are off until an organization administrator turns them on, and only approved fields can ever reach Gemini.
+5. **Collect and share the minimum.** Process monitoring, AI diagnosis, AI clients and maintenance are off until an organization administrator turns them on, and only approved fields can ever reach an AI.
 
 ### Finalized decisions
 
@@ -41,7 +42,7 @@ Five rules shape the whole design:
 | User-initiated AI diagnosis | Unattended AI remediation |
 | Six allowlisted actions (section 8.3) | Software installation, arbitrary scripts, process killing, remote desktop |
 | One computer per action request | Bulk actions across a lab |
-| The built-in AI client for MCP | Third-party MCP clients connecting over the internet |
+| MCP for the built-in AI, and for AI clients that staff connect | An MCP server open to the internet (decision S9) |
 
 ### Design target
 
@@ -79,7 +80,8 @@ flowchart LR
   WORKER -->|MCP, Streamable HTTP| MCP
   MCP -->|HTTPS, delegated token| API
   WORKER -->|sanitized summary| GEMINI
-  AGENT -->|local IPC, signed envelope| EXEC
+  AGENT -->|protected folder, signed envelope| EXEC
+  STAFF[AI client of staff] -->|MCP, session token| MCP
 ```
 
 ### 2.1 Component responsibilities
@@ -119,7 +121,7 @@ The API, worker and dispatcher share one codebase and Docker image but run as se
 | Browser → API | All input | Session, CSRF token, per-lab authorization |
 | Agent → API | A compromised lab computer | Credential bound to one computer; it can only write its own data |
 | Gemini → worker | All model output | Tool allowlist, schema validation, budgets |
-| Worker → MCP → API | Confused-deputy access | Short-lived tokens bound to one diagnosis and one computer |
+| AI client → MCP → API | Confused-deputy access | Short-lived tokens for one person or one diagnosis, exchanged and checked on every request |
 | Server → executor | A compromised API or monitor agent | Signature verified on the machine against the dispatcher's public key |
 | Telemetry → AI prompt | Any text a student could influence; any data that identifies a person | Free-form text is never sent (section 7.5); no tool can cause damage |
 
@@ -155,14 +157,14 @@ Verified on 2026-12-26 against official documentation and package registries. Bo
 | `google-genai` | 3.12.0 (`>=3.12,<4`) | Current release; provides `interactions.create` |
 | Gemini model | `gemini-3.8-flash` | Listed as Stable, with function calling and structured output supported and no shutdown date announced |
 
-No live Gemini request was made, because that needs an API key. The first Phase 4 task is a live check with synthetic data.
+No live Gemini request was made, because that needs an API key. The first task of the diagnosis phase is a live check with synthetic data.
 
 **Why not a Gemini 4 model?** Google now calls 3.8 Flash "previous-generation", and `gemini-helium` (released 2026-12-18) is also Stable. We start with 3.8 Flash for two reasons:
 
 - **Retention.** Google states that Gemini 3 prompt caches stay in memory, while Gemini 4 models may store them on disk for up to 12 hours unless the project has a zero-retention exception.
 - **Maturity.** Helium is one week old.
 
-From 2027-01-01 both cost the same: $1.50 per million input tokens and $7.50 per million output tokens. Compare them using the evaluation suite in Phase 4. The model is a setting, not a code change.
+From 2027-01-01 both cost the same: $1.50 per million input tokens and $7.50 per million output tokens. Compare them using the evaluation suite. The model is a setting, not a code change.
 
 **Two Gemini behaviours to design around**
 
@@ -178,27 +180,27 @@ ai-lab-autopilot/
 │   │   └── src/{app,features,components,lib,api}/   # api/ is generated from OpenAPI
 │   ├── server/                   # One image: api, worker, dispatcher
 │   │   ├── src/autopilot_server/
-│   │   │   ├── api/              # Routers: web, agent, internal
-│   │   │   ├── domain/           # labs, computers, alerts, actions, diagnoses
-│   │   │   ├── authz/            # Roles, permissions, tenant context
+│   │   │   ├── api/              # Routers: web, agent, AI, internal
+│   │   │   ├── actions.py        # Rules for maintenance requests
+│   │   │   ├── authz.py          # Roles and permissions
 │   │   │   ├── worker/           # Job handlers and scheduler
-│   │   │   ├── ai/               # Gemini loop, egress gate, report validation
+│   │   │   ├── ai/               # Planned: Gemini loop, egress gate, report validation
 │   │   │   ├── dispatcher/       # Re-verification and signing
-│   │   │   └── db/               # Models and sessions
+│   │   │   └── db/               # Engine, tenant context, job queue
 │   │   ├── migrations/           # Alembic
 │   │   └── tests/
-│   ├── mcp-server/               # Tools, resources, prompts, API client
+│   ├── mcp-server/               # Tools, resources, prompts, runbooks, API client
 │   ├── agent/                    # Monitor: collectors, buffer, transport, service wrappers
 │   │   └── packaging/{windows,linux}/
-│   └── executor/                 # Phase 6: verifier, journal, action handlers
+│   └── executor/                 # Verifier, journal, action handlers
+│       └── packaging/{windows,linux}/
 ├── packages/
-│   ├── contracts/                # Pydantic models for the agent protocol and envelope
+│   ├── contracts/                # Pydantic models for the agent protocol, envelope and AI results
 │   ├── action-catalog/           # Action keys, parameter schemas, risk tiers; no handlers
 │   └── process-catalog/          # Allowlisted system processes and matching rules
 ├── tools/agent-simulator/        # Fake fleet for development and load tests
-├── content/runbooks/             # Reviewed troubleshooting guides served through MCP
 ├── tests/{security,ai-evals}/       # Browser tests are in apps/web/e2e
-├── infra/{docker,compose}/
+├── infra/{docker,postgres}/
 ├── docs/
 ├── compose.yaml
 ├── .env.example
@@ -210,7 +212,7 @@ Dependency rules, enforced by an import linter in CI:
 - `packages/*` import nothing from `apps/*`.
 - `agent` and `executor` depend only on `packages/*`, never on `server`.
 - `mcp-server` reaches the server over HTTP only, never by importing it.
-- `dispatcher` never imports `ai`.
+- Only `dispatcher` can sign commands. It never imports the API, the worker or MCP code.
 - Action **definitions** are shared; action **handlers** exist only in `executor`.
 
 ## 5. Computer agent
@@ -263,8 +265,8 @@ The device credential is a random 256-bit value. The server stores only its hash
 |---|---|---|---|
 | `POST /agent/v1/heartbeat` | Agent → API | 30 s with ±20% jitter | Liveness; the response carries server time and current settings |
 | `POST /agent/v1/metrics` | Agent → API | 60 s | Batch of 1–60 samples |
-| `POST /agent/v1/snapshot` | Agent → API | 5 min and daily | Inventory, services and, if enabled, system processes |
-| `POST /agent/v1/commands/{id}/events` | Agent → API | Per command | **Phase 6.** Does not exist yet; agents cannot receive commands |
+| `POST /agent/v1/snapshot` | Agent → API | 5 min and daily | Inventory and, if enabled, system processes |
+| `POST /agent/v1/commands/{id}/events` | Agent → API | Per command | Reports progress and results. Commands themselves arrive in the heartbeat response |
 
 Payloads are in [API_CONTRACTS.md](API_CONTRACTS.md#5-agent-api).
 
@@ -287,19 +289,25 @@ Payloads are in [API_CONTRACTS.md](API_CONTRACTS.md#5-agent-api).
 | Windows account | `LocalService`, started by a scheduled task | `LocalSystem` |
 | Linux account | Dedicated unprivileged user | `root`, restricted by systemd sandboxing |
 | Network access | Outbound HTTPS | None |
-| Input | Server responses | Signed envelopes over a named pipe or Unix socket that only the agent account can open |
+| Input | Server responses | Signed envelopes in a folder that only the agent account can write to |
 
 If the monitor agent is compromised, the attacker still cannot make the executor act without a valid dispatcher signature.
 
+**The exchange folder.** The two programs share no socket or pipe. The agent puts an envelope into `inbox`, and the executor writes status and results into `outbox`, which the agent can only read. A folder needs no listening endpoint, survives restarts of either program and is protected by ordinary file permissions. The executor deletes an envelope before acting on it.
+
+**Installing the executor** is a separate step that needs the dispatcher's public key. The installer pins the key, the computer's identity and the allowed actions in a file that only administrators can change. No message from the server can change them. High-risk actions stay blocked unless the administrator names them during installation.
+
 ### 5.5 Monitoring controls
 
-An org_admin controls three separate settings. Every change requires a reason and is audited.
+An org_admin controls five separate settings. Every change requires a reason and is audited.
 
 | Setting | Default | When off |
 |---|---|---|
 | **Monitoring** | On | Everything stops for the organization, as described below |
 | **Process monitoring** | **Off** | No process data is collected, and stored process data is deleted |
 | **AI diagnosis** | **Off** | No data goes to Gemini; the rest of the product works normally |
+| **AI clients** (MCP) | **Off** | Every connected client is disconnected for good |
+| **Maintenance** | **Off** | No action can be requested or sent; see section 8.6 |
 
 **Monitoring off switch.** When an org_admin turns monitoring off:
 
@@ -335,11 +343,11 @@ Every minute the worker compares recent readings with fixed rules in code. No AI
 - A computer's health is `healthy`, `warning`, `critical`, `offline`, `waiting` (too little data) or `monitoring_off`. It is worked out when read, so it cannot be out of date.
 - The **diagnostic report** combines findings, manual next steps, 24-hour statistics and the report's own limits. It is created on request and not stored.
 
-Phase 3 adds custom rules, opening hours, offline alerts and acknowledgement.
+The alerts phase adds custom rules, opening hours, offline alerts and acknowledgement.
 
 ## 6. Alerting
 
-The worker evaluates rules every 60 s. A rule has a metric, a threshold, a duration and a separate recovery threshold.
+*Planned.* The worker evaluates rules every 60 s. A rule has a metric, a threshold, a duration and a separate recovery threshold.
 
 Example: disk usage at or above 90% for 10 minutes opens an alert, and it resolves below 85%. The gap prevents flapping.
 
@@ -348,6 +356,8 @@ Example: disk usage at or above 90% for 10 minutes opens an alert, and it resolv
 - When most of a lab goes offline together, the UI groups those alerts, because the likely cause is power or network.
 
 ## 7. AI diagnosis workflow
+
+*Planned.* What AI clients of staff can do today is in [MCP_SPECIFICATION.md](MCP_SPECIFICATION.md#8-ai-clients-of-staff).
 
 ### 7.1 Sequence
 
@@ -471,9 +481,10 @@ Only the worker holds the Gemini key, and only the egress gate module may call G
 |---|---|---|
 | Person | Password (Argon2id), then a session cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, plus a CSRF header | 12 h absolute, 2 h idle |
 | Agent | Per-device bearer credential | Until revoked or rotated |
-| AI diagnosis → MCP | Signed token with audience `mcp`, bound to organization, computer and diagnosis | 5 min, renewable while the diagnosis runs |
-| MCP → API | A different token with audience `ai-api`, obtained by exchange | 5 min |
-| Internal service | Separate secret for the worker and the MCP server | Rotated by deployment |
+| AI client of staff → MCP | Signed token with audience `autopilot-mcp`, bound to one person and organization | 1–8 h, until revoked |
+| AI diagnosis → MCP (planned) | The same, and also bound to one computer and diagnosis | 5 min, renewable while the diagnosis runs |
+| MCP → API | A different token with audience `autopilot-ai-api`, obtained by exchange | 5 min |
+| Internal service | Secret of the MCP server | Rotated by deployment |
 
 The MCP server exchanges its token rather than forwarding it. A token is valid only for the audience it was issued to, so one leaked from MCP cannot be replayed at the API.
 
@@ -484,7 +495,7 @@ Roles are assigned for a whole organization or for one lab. A person can hold di
 | Permission | viewer | technician | lab_admin | org_admin |
 |---|:-:|:-:|:-:|:-:|
 | View labs, computers, metrics, alerts | ✓ | ✓ | ✓ | ✓ |
-| Acknowledge alerts, start a diagnosis, request an action | | ✓ | ✓ | ✓ |
+| Acknowledge alerts, start a diagnosis, request an action, connect an AI client | | ✓ | ✓ | ✓ |
 | Approve low-risk actions | | ✓ | ✓ | ✓ |
 | Approve medium-risk actions | | | ✓ | ✓ |
 | Approve high-risk actions | | | | ✓ |
@@ -507,6 +518,8 @@ Support status is granted only by an operator command that uses the database own
 
 ### 8.3 Action catalog v1
 
+Details for each platform are in [ACTION_CATALOG.md](ACTION_CATALOG.md).
+
 | Key | Risk | Parameters | Effect and safeguards |
 |---|---|---|---|
 | `refresh_inventory` | low | none | Re-reads system information |
@@ -524,16 +537,17 @@ Adding an action requires a code change, a security review and an executor relea
 
 | Risk | Who can approve | Extra conditions |
 |---|---|---|
-| low | technician or above | An organization may enable auto-approval for **human** requests; it is off by default |
+| low | technician or above | – |
 | medium | lab_admin for that lab, or org_admin | Self-approval is allowed and recorded |
 | high | org_admin | Approver must differ from the requester; password re-entered within 10 minutes |
 
-- **AI proposals always need a human decision,** whatever the risk tier or auto-approval setting.
-- For an AI proposal, the person who started the diagnosis counts as the requester.
+- **Every request needs a human decision,** and no setting changes that. Auto-approval of low-risk human requests was planned and is postponed.
+- For an AI proposal, the person behind the AI client counts as the requester.
 - A college with only one org_admin can turn off the different-approver rule. The change is audited.
 - Approval applies to a hash of the exact action, version, computer and parameters. Requests are immutable, so any change means a new request.
 - Pending requests expire after 24 h. An approval expires after 4 h if it has not been dispatched.
-- Approval endpoints accept browser sessions only. Delegated tokens are refused.
+- Approval endpoints accept browser sessions only. AI tokens are refused.
+- The database checks this too. A trigger refuses a status change without a matching approval, and another refuses a command without an approved request.
 
 ### 8.5 Action lifecycle
 
@@ -562,14 +576,18 @@ stateDiagram-v2
 
 ### 8.6 Secure execution
 
-**The dispatcher checks, immediately before signing:**
+The dispatcher looks for open requests every 2 seconds. There is no job that another service could add to make it act.
 
-1. Monitoring is on, maintenance is enabled for the platform and the organization, and the action is allowed by policy.
+**It checks, immediately before signing:**
+
+1. Monitoring is on, maintenance is enabled for the organization, and the action is allowed by policy.
 2. A valid approval exists, matches the request hash and has not expired.
 3. The approver *still* holds the required role.
 4. The computer is online, has an executor and has no other action in progress.
 
-It then signs an envelope that is valid for 5 minutes, using Ed25519. Only the dispatcher can use the key. How the key is stored in production is open decision S4.
+It then signs an envelope that is valid for 5 minutes, using Ed25519. Only the dispatcher can use the key. How the key is stored in production is open decision S4, and until it is settled the dispatcher refuses to start in production.
+
+If the computer never collected the envelope, the dispatcher signs a new one. If it was collected and no answer came, the outcome is `unknown`.
 
 **The executor checks, on the computer:**
 
@@ -580,9 +598,9 @@ It then signs an envelope that is valid for 5 minutes, using Ed25519. Only the d
 5. The action and version exist in the compiled-in catalog and are not blocked by the local policy file.
 6. Parameters pass the local schema.
 
-It writes "started" to its journal **before** acting. After a crash it reports `unknown` instead of running the action again. For a restart, it confirms success after boot by comparing boot times.
+It writes "started" to its journal **before** acting. After a crash it reports `unknown` instead of running the action again. For a restart, it confirms success after boot by comparing a marker that the system changes at every start.
 
-**Maintenance switch.** Each organization has one, and it is off by default. Turning it off stops all new dispatches immediately. It cannot recall an envelope already delivered, which is why envelopes live for only 5 minutes.
+**Maintenance switch.** Each organization has one, and it is off by default. Turning it off stops all new dispatches immediately and cancels every request that a computer has not received. It cannot recall an envelope already delivered, which is why envelopes live for only 5 minutes.
 
 ### 8.7 Residual risks
 
@@ -591,7 +609,7 @@ It writes "started" to its journal **before** acting. After a crash it reports `
 | API compromised | Forged approvals; tenant data readable | The fixed catalog, local policy files, per-computer serialization; no arbitrary code |
 | Dispatcher key stolen | Forged envelopes, if they can also be delivered | Same catalog limits; key rotation |
 | Lab computer compromised | False telemetry for that computer | Credential scoped to one computer |
-| Worker or Gemini compromised | Misleading reports and proposals | No database rights to approvals or commands |
+| AI client, worker or Gemini compromised | Misleading reports and proposals | No database rights to approvals or commands |
 
 ### 8.8 Auditing
 
@@ -626,17 +644,16 @@ Suspending an organization blocks sign-in, telemetry, AI and actions together. D
 | `postgres` | PostgreSQL 18 with a named volume | 5432 |
 | `migrate` | Runs migrations, then exits | – |
 | `api` | FastAPI with reload | 8000 |
-| `worker` | Jobs and AI diagnosis | – |
-| `dispatcher` | Signing; `maintenance` profile | – |
+| `worker` | Jobs; later AI diagnosis | – |
+| `dispatcher` | Signs commands; reaches only the database | – |
 | `mcp` | MCP server | 8100 |
 | `web` | Vite development server, proxies `/api` | 5173 |
-| `agent-sim` | Simulated computers; `sim` profile | – |
 
 Startup order: `postgres` healthy → `migrate` finishes → `api` healthy → everything else.
 
 - **An agent in a container monitors the container, not your computer.** Use the simulator for UI work, and run the real agent natively on Windows or Linux when testing collectors.
-- The simulator supports scenarios such as `disk_full`, `memory_leak`, `flapping`, `lab_power_loss` and `cloned_identity`.
-- `AI_PROVIDER=fake` is the default and replays recorded responses, so development and CI need no Gemini key. Local development uses synthetic data only.
+- The simulator runs on your computer with `uv run autopilot-simulator`. With `--executor` it also answers commands, without doing anything.
+- Local development uses synthetic data only.
 - The PostgreSQL 18 image expects its volume at `/var/lib/postgresql`, not the older `/var/lib/postgresql/data`.
 - On Windows, keep the repository inside WSL 2 if file watching is slow. Fix line endings with `.gitattributes` so shell scripts work in containers.
 - Secrets live in an untracked `.env`. A setup command generates local keys.
@@ -646,10 +663,10 @@ Startup order: `postgres` healthy → `migrate` finishes → `api` healthy → e
 | Secret | api | worker | dispatcher | mcp |
 |---|:-:|:-:|:-:|:-:|
 | Own database credential | ✓ | ✓ | ✓ | |
-| Gemini API key | | ✓ | | |
+| Gemini API key (planned) | | ✓ | | |
 | Command-signing private key | | | ✓ | |
-| Delegated-token private key | ✓ | | | |
-| Own service secret | | ✓ | | ✓ |
+| AI-token private key | ✓ | | | |
+| MCP service secret | ✓ | | | ✓ |
 
 ### Central cloud deployment
 
@@ -666,7 +683,7 @@ Development uses Docker Compose. Production runs the **same images** on a manage
 
 **Network rules**
 
-- Only the web app, `/api` and `/agent` are public. The proxy blocks `/internal` and `/ai`, and the MCP server has no public address.
+- Only the web app, `/api` and `/agent` are public. The proxy blocks `/internal` and `/ai`. The MCP server has no public address until decision S9 is settled.
 - The database accepts connections only from the private network.
 - Outbound internet access is blocked by default. Only the worker may reach the Gemini endpoint.
 - Agents refuse plain HTTP unless a development flag is set.

@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/agent/v1/commands/{command_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Command Event
+         * @description Report the progress of a command. Works while monitoring is off, because a person
+         *     approved the action and needs to know how it ended.
+         */
+        post: operations["command_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/v1/enroll": {
         parameters: {
             query?: never;
@@ -72,6 +93,228 @@ export interface paths {
         put?: never;
         /** Snapshot */
         post: operations["snapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/action-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose Action
+         * @description Suggest an action. A person must always approve it, whatever its risk.
+         */
+        post: operations["ai_propose_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/action-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Action Request */
+        get: operations["ai_get_action_request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Computers */
+        get: operations["ai_list_computers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers/{computer_id}/action-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Action History
+         * @description The newest 20 requests, so the same fix is not suggested again and again.
+         */
+        get: operations["ai_get_action_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers/{computer_id}/available-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Available Actions */
+        get: operations["ai_get_available_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers/{computer_id}/diagnostic-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report
+         * @description The same fixed rules as in the web app, without anything that names the computer.
+         */
+        get: operations["ai_get_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers/{computer_id}/lab-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare With Lab
+         * @description This computer's averages for 24 hours next to the median of its lab.
+         */
+        get: operations["ai_compare_with_lab"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers/{computer_id}/metric-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Metric Summary
+         * @description Averages and peaks. Single readings are never shared.
+         */
+        get: operations["ai_get_metric_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers/{computer_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["ai_get_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/computers/{computer_id}/system-processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Processes
+         * @description Only catalog entries that the organization chose to monitor.
+         */
+        get: operations["ai_get_processes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/labs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Labs */
+        get: operations["ai_list_labs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/v1/labs/{lab_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lab */
+        get: operations["ai_get_lab"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -400,6 +643,120 @@ export interface paths {
         patch: operations["update_organization"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/action-policies/{action_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Action Policy
+         * @description Allow or forbid one action. Every action starts forbidden.
+         */
+        put: operations["set_action_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/action-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Action Requests
+         * @description Newest first.
+         */
+        get: operations["list_action_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Action Request */
+        get: operations["get_action_request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Action Request
+         * @description Approve exactly what was shown. Only a person in the web app can do this.
+         */
+        post: operations["approve_action_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Action Request
+         * @description Withdraw a request, unless the computer already received it.
+         */
+        post: operations["cancel_action_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/action-requests/{request_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Action Request */
+        post: operations["reject_action_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/audit-events": {
         parameters: {
             query?: never;
@@ -456,6 +813,46 @@ export interface paths {
          * @description Rename a computer or move it to another lab.
          */
         patch: operations["update_computer"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/action-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Action Request
+         * @description Ask for an action. Nothing runs until someone with the right role approves.
+         */
+        post: operations["create_action_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/computers/{computer_id}/available-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Available Actions
+         * @description Actions that can be requested for this computer now.
+         */
+        get: operations["list_available_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{org_id}/computers/{computer_id}/diagnostic-report": {
@@ -632,6 +1029,91 @@ export interface paths {
         /** Create Enrollment Token */
         post: operations["create_enrollment_token"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Maintenance */
+        get: operations["get_maintenance"];
+        /**
+         * Set Maintenance
+         * @description Turn maintenance on or off. Off also cancels everything not yet on a computer.
+         */
+        put: operations["set_maintenance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/mcp-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Mcp Access
+         * @description Allow or forbid AI clients. Separate from AI diagnosis, and off at first.
+         */
+        put: operations["set_mcp_access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/mcp-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mcp Sessions
+         * @description Working sessions: your own, or everybody's for an organization administrator.
+         */
+        get: operations["list_mcp_sessions"];
+        put?: never;
+        /**
+         * Create Mcp Session
+         * @description Create a token for one AI client. It can never do more than its owner.
+         */
+        post: operations["create_mcp_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/mcp-sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Mcp Session
+         * @description Takes effect at the client's next request.
+         */
+        delete: operations["revoke_mcp_session"];
         options?: never;
         head?: never;
         patch?: never;
@@ -854,6 +1336,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/v1/jwks.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jwks
+         * @description The public key that verifies AI clients' tokens.
+         */
+        get: operations["jwks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/v1/token-exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange Token
+         * @description Swap an AI client's token for a short one that only the AI API accepts.
+         */
+        post: operations["exchange_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/readyz": {
         parameters: {
             query?: never;
@@ -887,6 +1409,237 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** ActionDecision */
+        ActionDecision: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By Name */
+            by_name: string;
+            /** Comment */
+            comment: string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "rejected";
+            role: components["schemas"]["Role"];
+            /** Self Approved */
+            self_approved: boolean;
+        };
+        /** ActionEvent */
+        ActionEvent: {
+            /** Actor Name */
+            actor_name: string | null;
+            /** Actor Type */
+            actor_type: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Event Type */
+            event_type: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Seq */
+            seq: number;
+        };
+        /** ActionPolicy */
+        ActionPolicy: {
+            /** Action Key */
+            action_key: string;
+            approver: components["schemas"]["Role"];
+            /** Effect */
+            effect: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /** Title */
+            title: string;
+        };
+        /** ActionPolicyRequest */
+        ActionPolicyRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /** ActionRequest */
+        ActionRequest: {
+            /** Action Key */
+            action_key: string;
+            /** Approval Blocked By */
+            approval_blocked_by: ("role" | "own_request") | null;
+            /** Can Approve */
+            can_approve: boolean;
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Reject */
+            can_reject: boolean;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Computer Name */
+            computer_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Effect */
+            effect: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /** Needs Password */
+            needs_password: boolean;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string;
+            /** Request Hash */
+            request_hash: string;
+            /** Requested By Name */
+            requested_by_name: string;
+            /**
+             * Requester Type
+             * @enum {string}
+             */
+            requester_type: "user" | "ai";
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_approval" | "approved" | "rejected" | "cancelled" | "expired" | "dispatched" | "running" | "succeeded" | "failed" | "unknown";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ActionRequestDetail */
+        ActionRequestDetail: {
+            /** Action Key */
+            action_key: string;
+            /** Approval Blocked By */
+            approval_blocked_by: ("role" | "own_request") | null;
+            /** Can Approve */
+            can_approve: boolean;
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Reject */
+            can_reject: boolean;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Computer Name */
+            computer_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            decision: components["schemas"]["ActionDecision"] | null;
+            /** Effect */
+            effect: string;
+            /** Events */
+            events: components["schemas"]["ActionEvent"][];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Lab Name */
+            lab_name: string;
+            /** Needs Password */
+            needs_password: boolean;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string;
+            /** Request Hash */
+            request_hash: string;
+            /** Requested By Name */
+            requested_by_name: string;
+            /**
+             * Requester Type
+             * @enum {string}
+             */
+            requester_type: "user" | "ai";
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_approval" | "approved" | "rejected" | "cancelled" | "expired" | "dispatched" | "running" | "succeeded" | "failed" | "unknown";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** AgentConfig */
         AgentConfig: {
             /**
@@ -904,6 +1657,384 @@ export interface components {
              * @default 300
              */
             snapshot_seconds: number;
+        };
+        /** AiAction */
+        AiAction: {
+            /** Action Key */
+            action_key: string;
+            /** Approved By */
+            approved_by: string;
+            /** Effect */
+            effect: string;
+            /** Params Schema */
+            params_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /** Title */
+            title: string;
+        };
+        /** AiActionHistory */
+        AiActionHistory: {
+            /** Requests */
+            requests: components["schemas"]["AiActionRequest"][];
+        };
+        /** AiActionRequest */
+        AiActionRequest: {
+            /** Action Key */
+            action_key: string;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Created Seconds Ago */
+            created_seconds_ago: number;
+            /**
+             * Proposed By
+             * @enum {string}
+             */
+            proposed_by: "person" | "ai";
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Result Code */
+            result_code: string | null;
+            /** Result Metrics */
+            result_metrics: {
+                [key: string]: number;
+            };
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_approval" | "approved" | "rejected" | "cancelled" | "expired" | "dispatched" | "running" | "succeeded" | "failed" | "unknown";
+        };
+        /** AiActions */
+        AiActions: {
+            /** Actions */
+            actions: components["schemas"]["AiAction"][];
+            /** Blocked By */
+            blocked_by: ("monitoring_disabled" | "maintenance_disabled" | "executor_not_installed") | null;
+        };
+        /** AiComparedMetric */
+        AiComparedMetric: {
+            /** Lab Median */
+            lab_median: number;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu" | "memory" | "disk";
+            /** This Computer */
+            this_computer: number;
+        };
+        /** AiComparison */
+        AiComparison: {
+            /** Compared Computers */
+            compared_computers: number | null;
+            /** Metrics */
+            metrics: components["schemas"]["AiComparedMetric"][];
+        };
+        /** AiComputer */
+        AiComputer: {
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Observed Seconds Ago */
+            observed_seconds_ago: number;
+            /**
+             * Os Family
+             * @enum {string}
+             */
+            os_family: "windows" | "linux";
+        };
+        /** AiComputerSummary */
+        AiComputerSummary: {
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Cpu Cores */
+            cpu_cores: number | null;
+            /** Drives */
+            drives: components["schemas"]["AiDrive"][];
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            latest: components["schemas"]["AiReading"] | null;
+            /** Maintenance Ready */
+            maintenance_ready: boolean;
+            /** Memory Bytes */
+            memory_bytes: number | null;
+            /** Observed Seconds Ago */
+            observed_seconds_ago: number;
+            /** Open Findings */
+            open_findings: components["schemas"]["AiFinding"][];
+            /** Os */
+            os: string | null;
+            /**
+             * Os Family
+             * @enum {string}
+             */
+            os_family: "windows" | "linux";
+            /** Uptime Seconds */
+            uptime_seconds: number | null;
+        };
+        /** AiComputers */
+        AiComputers: {
+            /** Computers */
+            computers: components["schemas"]["AiComputer"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** AiDrive */
+        AiDrive: {
+            /** Drive */
+            drive: string;
+            /** Free Bytes */
+            free_bytes: number;
+            /** Total Bytes */
+            total_bytes: number;
+        };
+        /** AiFinding */
+        AiFinding: {
+            /** Explanation */
+            explanation: string;
+            /** Kind */
+            kind: string;
+            /** Opened Seconds Ago */
+            opened_seconds_ago: number;
+            /** Resolved Seconds Ago */
+            resolved_seconds_ago: number | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "critical";
+            /** Steps */
+            steps: string[];
+            /** Title */
+            title: string;
+            /** Value */
+            value: number | null;
+        };
+        /** AiLab */
+        AiLab: {
+            /** Computer Count */
+            computer_count: number;
+            /** Computers By Health */
+            computers_by_health: {
+                [key: string]: number;
+            };
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+        };
+        /** AiLabDetail */
+        AiLabDetail: {
+            /** Computer Count */
+            computer_count: number;
+            /** Computers By Health */
+            computers_by_health: {
+                [key: string]: number;
+            };
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Open Problems */
+            open_problems: components["schemas"]["AiProblemCount"][];
+        };
+        /** AiMetric */
+        AiMetric: {
+            /** Average Percent */
+            average_percent: number;
+            /** Highest Percent */
+            highest_percent: number;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu" | "memory" | "disk";
+            /** P95 Percent */
+            p95_percent: number;
+            /** Sample Count */
+            sample_count: number;
+        };
+        /** AiMetrics */
+        AiMetrics: {
+            /** Metrics */
+            metrics: components["schemas"]["AiMetric"][];
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "1h" | "6h" | "24h" | "7d";
+        };
+        /** AiProblemCount */
+        AiProblemCount: {
+            /** Computer Count */
+            computer_count: number;
+            /** Kind */
+            kind: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "critical";
+            /** Title */
+            title: string;
+        };
+        /** AiProcess */
+        AiProcess: {
+            /** Cpu Percent */
+            cpu_percent: number | null;
+            /** Memory Bytes */
+            memory_bytes: number | null;
+            /** Process Key */
+            process_key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "stopped" | "disabled" | "not_installed";
+            /** Title */
+            title: string;
+        };
+        /** AiProcesses */
+        AiProcesses: {
+            /** Available */
+            available: boolean;
+            /** Observed Seconds Ago */
+            observed_seconds_ago: number | null;
+            /** Processes */
+            processes: components["schemas"]["AiProcess"][];
+        };
+        /** AiProposal */
+        AiProposal: {
+            /** Action Key */
+            action_key: string;
+            /** Already Open */
+            already_open: boolean;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Created Seconds Ago */
+            created_seconds_ago: number;
+            /**
+             * Note
+             * @default Nothing has run. A person must approve this in the web app.
+             */
+            note: string;
+            /**
+             * Proposed By
+             * @enum {string}
+             */
+            proposed_by: "person" | "ai";
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Result Code */
+            result_code: string | null;
+            /** Result Metrics */
+            result_metrics: {
+                [key: string]: number;
+            };
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_approval" | "approved" | "rejected" | "cancelled" | "expired" | "dispatched" | "running" | "succeeded" | "failed" | "unknown";
+        };
+        /** AiReading */
+        AiReading: {
+            /** Cpu Percent */
+            cpu_percent: number | null;
+            /** Disk Max Percent */
+            disk_max_percent: number | null;
+            /** Memory Percent */
+            memory_percent: number | null;
+            /** Observed Seconds Ago */
+            observed_seconds_ago: number;
+        };
+        /** AiReport */
+        AiReport: {
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Coverage Percent */
+            coverage_percent: number;
+            /**
+             * Health
+             * @enum {string}
+             */
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            /** Limitations */
+            limitations: string[];
+            /** Metrics */
+            metrics: components["schemas"]["AiMetric"][];
+            /** Open Findings */
+            open_findings: components["schemas"]["AiFinding"][];
+            /** Recent Findings */
+            recent_findings: components["schemas"]["AiFinding"][];
+            /** Summary */
+            summary: string;
+        };
+        /** ApproveActionRequest */
+        ApproveActionRequest: {
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Request Hash */
+            request_hash: string;
         };
         /** ApproveSupportRequest */
         ApproveSupportRequest: {
@@ -940,6 +2071,27 @@ export interface components {
             /** Target Type */
             target_type: string | null;
         };
+        /** AvailableAction */
+        AvailableAction: {
+            /** Action Key */
+            action_key: string;
+            approver: components["schemas"]["Role"];
+            /** Effect */
+            effect: string;
+            /** Params Schema */
+            params_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Risk
+             * @enum {string}
+             */
+            risk: "low" | "medium" | "high";
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
         /** CatalogEntry */
         CatalogEntry: {
             /** Key */
@@ -964,6 +2116,53 @@ export interface components {
              */
             new_password: string;
         };
+        /**
+         * Command
+         * @description A signed command. The agent passes it on without being able to change it.
+         */
+        Command: {
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /** Envelope */
+            envelope: string;
+        };
+        /** CommandEvent */
+        CommandEvent: {
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Protocol Version
+             * @default 1
+             */
+            protocol_version: number;
+            result: components["schemas"]["CommandResult"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected" | "succeeded" | "failed" | "unknown";
+        };
+        /**
+         * CommandResult
+         * @description Codes and counts only. Program output could contain personal data.
+         */
+        CommandResult: {
+            /** Code */
+            code: string;
+            /**
+             * Metrics
+             * @default {}
+             */
+            metrics: {
+                [key: string]: number;
+            };
+        };
         /** Computer */
         Computer: {
             /** Agent Version */
@@ -972,6 +2171,8 @@ export interface components {
             boot_time: string | null;
             /** Can Manage */
             can_manage: boolean;
+            /** Can Request Actions */
+            can_request_actions: boolean;
             /**
              * Created At
              * Format: date-time
@@ -979,6 +2180,10 @@ export interface components {
             created_at: string;
             /** Display Name */
             display_name: string | null;
+            /** Executor Seen At */
+            executor_seen_at: string | null;
+            /** Executor Version */
+            executor_version: string | null;
             /**
              * Health
              * @enum {string}
@@ -1014,6 +2219,13 @@ export interface components {
             /** Os Version */
             os_version: string;
         };
+        /** ComputerActions */
+        ComputerActions: {
+            /** Actions */
+            actions: components["schemas"]["AvailableAction"][];
+            /** Blocked By */
+            blocked_by: ("monitoring_disabled" | "maintenance_disabled" | "executor_not_installed") | null;
+        };
         /** ComputerDetail */
         ComputerDetail: {
             /** Agent Version */
@@ -1022,6 +2234,8 @@ export interface components {
             boot_time: string | null;
             /** Can Manage */
             can_manage: boolean;
+            /** Can Request Actions */
+            can_request_actions: boolean;
             /** Cpu Cores */
             cpu_cores: number | null;
             /**
@@ -1033,6 +2247,10 @@ export interface components {
             display_name: string | null;
             /** Drives */
             drives: components["schemas"]["VolumeUsage"][];
+            /** Executor Seen At */
+            executor_seen_at: string | null;
+            /** Executor Version */
+            executor_version: string | null;
             /** Findings */
             findings: components["schemas"]["Finding"][];
             /**
@@ -1076,6 +2294,20 @@ export interface components {
             /** Processes At */
             processes_at: string | null;
         };
+        /** CreateActionRequest */
+        CreateActionRequest: {
+            /** Action Key */
+            action_key: string;
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string;
+        };
         /** CreateEnrollmentTokenRequest */
         CreateEnrollmentTokenRequest: {
             /**
@@ -1107,6 +2339,18 @@ export interface components {
             };
             /** Timezone */
             timezone: string;
+        };
+        /** CreateMcpSessionRequest */
+        CreateMcpSessionRequest: {
+            /**
+             * Hours
+             * @default 8
+             */
+            hours: number;
+            /** Label */
+            label: string;
+            /** Scopes */
+            scopes: ("computers:read" | "metrics:read" | "actions:read" | "actions:propose")[];
         };
         /** CreateOrganizationRequest */
         CreateOrganizationRequest: {
@@ -1162,6 +2406,36 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** CreatedMcpSession */
+        CreatedMcpSession: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Scopes */
+            scopes: ("computers:read" | "metrics:read" | "actions:read" | "actions:propose")[];
+            /** Server Url */
+            server_url: string;
+            /** Token */
+            token: string;
+            /** User Name */
+            user_name: string;
+        };
         /** DiagnosticReport */
         DiagnosticReport: {
             computer: components["schemas"]["ComputerDetail"];
@@ -1214,6 +2488,8 @@ export interface components {
             computer_id: string;
             /** Credential */
             credential: string;
+            /** Org Id */
+            org_id: string;
             /**
              * Server Time
              * Format: date-time
@@ -1246,6 +2522,30 @@ export interface components {
             max_uses: number;
             /** Used Count */
             used_count: number;
+        };
+        /** ExchangeRequest */
+        ExchangeRequest: {
+            /** Subject Token */
+            subject_token: string;
+        };
+        /** ExchangeResponse */
+        ExchangeResponse: {
+            /** Access Token */
+            access_token: string;
+            /** Expires In */
+            expires_in: number;
+        };
+        /**
+         * ExecutorStatus
+         * @description What the separate maintenance program on this computer can do.
+         */
+        ExecutorStatus: {
+            /** Actions */
+            actions: {
+                [key: string]: number;
+            };
+            /** Version */
+            version: string;
         };
         /** Finding */
         Finding: {
@@ -1293,6 +2593,7 @@ export interface components {
             agent_version: string;
             /** Boot Time */
             boot_time?: string | null;
+            executor?: components["schemas"]["ExecutorStatus"] | null;
             /**
              * Protocol Version
              * @default 1
@@ -1301,6 +2602,7 @@ export interface components {
         };
         /** HeartbeatResponse */
         HeartbeatResponse: {
+            command?: components["schemas"]["Command"] | null;
             config: components["schemas"]["AgentConfig"];
             /** Monitoring Enabled */
             monitoring_enabled: boolean;
@@ -1419,6 +2721,62 @@ export interface components {
              * @enum {string}
              */
             status: "signed_in" | "mfa_required";
+        };
+        /** MaintenanceRequest */
+        MaintenanceRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Reason */
+            reason: string;
+            /** Require Distinct Approver */
+            require_distinct_approver?: boolean | null;
+        };
+        /** MaintenanceSettings */
+        MaintenanceSettings: {
+            /** Enabled */
+            enabled: boolean;
+            /** Policies */
+            policies: components["schemas"]["ActionPolicy"][];
+            /** Require Distinct Approver */
+            require_distinct_approver: boolean;
+        };
+        /** McpAccessRequest */
+        McpAccessRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /** McpAccessState */
+        McpAccessState: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** McpSession */
+        McpSession: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Scopes */
+            scopes: ("computers:read" | "metrics:read" | "actions:read" | "actions:propose")[];
+            /** User Name */
+            user_name: string;
         };
         /** Me */
         Me: {
@@ -1644,14 +3002,25 @@ export interface components {
             id: string;
             /** Maintenance Enabled */
             maintenance_enabled: boolean;
+            /** Mcp Access Enabled */
+            mcp_access_enabled: boolean;
             /** Monitoring Enabled */
             monitoring_enabled: boolean;
             /** Name */
             name: string;
             /** Process Monitoring Enabled */
             process_monitoring_enabled: boolean;
+            /** Require Distinct Approver */
+            require_distinct_approver: boolean;
             /** Slug */
             slug: string;
+        };
+        /** Page[ActionRequest] */
+        Page_ActionRequest_: {
+            /** Items */
+            items: components["schemas"]["ActionRequest"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** Page[AuditEvent] */
         Page_AuditEvent_: {
@@ -1751,6 +3120,22 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ProposalRequest */
+        ProposalRequest: {
+            /** Action Key */
+            action_key: string;
+            /**
+             * Computer Id
+             * Format: uuid
+             */
+            computer_id: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string;
+        };
         /** RecoveryCodesResponse */
         RecoveryCodesResponse: {
             /** Recovery Codes */
@@ -1770,6 +3155,11 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** RejectActionRequest */
+        RejectActionRequest: {
+            /** Comment */
+            comment: string;
         };
         /**
          * Role
@@ -1898,6 +3288,43 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    command_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                command_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommandEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     enroll: {
         parameters: {
             query?: never;
@@ -2019,6 +3446,374 @@ export interface operations {
                     "application/json": {
                         [key: string]: boolean;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_propose_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_get_action_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiActionRequest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_list_computers: {
+        parameters: {
+            query?: {
+                lab_id?: string | null;
+                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiComputers"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_get_action_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiActionHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_get_available_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiActions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_get_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_compare_with_lab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_get_metric_summary: {
+        parameters: {
+            query?: {
+                window?: "1h" | "6h" | "24h" | "7d";
+            };
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiMetrics"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_get_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiComputerSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_get_processes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProcesses"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_list_labs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiLab"][];
+                };
+            };
+        };
+    };
+    ai_get_lab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiLabDetail"];
                 };
             };
             /** @description Validation Error */
@@ -2554,6 +4349,214 @@ export interface operations {
             };
         };
     };
+    set_action_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action_key: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_action_requests: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                status?: ("pending_approval" | "approved" | "rejected" | "cancelled" | "expired" | "dispatched" | "running" | "succeeded" | "failed" | "unknown")[] | null;
+                computer_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ActionRequest_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_action_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_action_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_action_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_action_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_audit_events: {
         parameters: {
             query?: {
@@ -2682,6 +4685,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComputerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_action_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionRequestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_available_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computer_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputerActions"];
                 };
             };
             /** @description Validation Error */
@@ -3155,6 +5226,203 @@ export interface operations {
             };
         };
     };
+    get_maintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_maintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaintenanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_mcp_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAccessState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_mcp_sessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpSession"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_mcp_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMcpSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedMcpSession"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_mcp_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_members: {
         parameters: {
             query?: {
@@ -3595,6 +5863,61 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    jwks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    exchange_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

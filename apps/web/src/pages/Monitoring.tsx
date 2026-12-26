@@ -5,7 +5,7 @@ import { useSession } from '../lib/session'
 import { useLoad } from '../lib/useLoad'
 import { useOrganization } from './Organization'
 
-function Reason() {
+export function Reason() {
   return <Field label="Reason" name="reason" required minLength={3} maxLength={500} hint="Kept in the audit log." />
 }
 

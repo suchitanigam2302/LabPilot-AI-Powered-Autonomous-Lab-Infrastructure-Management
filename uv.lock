@@ -11,8 +11,10 @@ resolution-markers = [
 [manifest]
 members = [
     "ai-lab-autopilot",
+    "autopilot-action-catalog",
     "autopilot-agent",
     "autopilot-contracts",
+    "autopilot-executor",
     "autopilot-mcp",
     "autopilot-process-catalog",
     "autopilot-server",
@@ -284,6 +286,17 @@ wheels = [
 ]
 
 [[package]]
+name = "autopilot-action-catalog"
+version = "0.1.0"
+source = { editable = "packages/action-catalog" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.13,<3" }]
+
+[[package]]
 name = "autopilot-agent"
 version = "0.1.0"
 source = { editable = "apps/agent" }
@@ -312,19 +325,48 @@ dependencies = [
 requires-dist = [{ name = "pydantic", specifier = ">=2.12,<3" }]
 
 [[package]]
+name = "autopilot-executor"
+version = "0.1.0"
+source = { editable = "apps/executor" }
+dependencies = [
+    { name = "autopilot-action-catalog" },
+    { name = "autopilot-contracts" },
+    { name = "autopilot-process-catalog" },
+    { name = "psutil" },
+    { name = "pyjwt", extra = ["crypto"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "autopilot-action-catalog", editable = "packages/action-catalog" },
+    { name = "autopilot-contracts", editable = "packages/contracts" },
+    { name = "autopilot-process-catalog", editable = "packages/process-catalog" },
+    { name = "psutil", specifier = ">=7.2,<8" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1,<3" },
+]
+
+[[package]]
 name = "autopilot-mcp"
 version = "0.1.0"
 source = { editable = "apps/mcp-server" }
 dependencies = [
+    { name = "autopilot-action-catalog" },
+    { name = "autopilot-contracts" },
+    { name = "httpx" },
     { name = "mcp" },
     { name = "pydantic-settings" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "autopilot-action-catalog", editable = "packages/action-catalog" },
+    { name = "autopilot-contracts", editable = "packages/contracts" },
+    { name = "httpx", specifier = ">=0.29,<1" },
     { name = "mcp", specifier = ">=2.4.1,<3" },
     { name = "pydantic-settings", specifier = ">=2.16,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1,<3" },
     { name = "uvicorn", specifier = ">=0.58,<0.59" },
 ]
 
@@ -341,12 +383,14 @@ dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
     { name = "asyncpg" },
+    { name = "autopilot-action-catalog" },
     { name = "autopilot-contracts" },
     { name = "autopilot-process-catalog" },
     { name = "cryptography" },
     { name = "email-validator" },
     { name = "fastapi" },
     { name = "pydantic-settings" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "pyotp" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "structlog" },
@@ -359,12 +403,14 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.20,<2" },
     { name = "argon2-cffi", specifier = ">=25.1,<26" },
     { name = "asyncpg", specifier = ">=0.32,<0.33" },
+    { name = "autopilot-action-catalog", editable = "packages/action-catalog" },
     { name = "autopilot-contracts", editable = "packages/contracts" },
     { name = "autopilot-process-catalog", editable = "packages/process-catalog" },
     { name = "cryptography", specifier = ">=51,<52" },
     { name = "email-validator", specifier = ">=2.4,<3" },
     { name = "fastapi", specifier = ">=0.168,<0.169" },
     { name = "pydantic-settings", specifier = ">=2.16,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1,<3" },
     { name = "pyotp", specifier = ">=2.12,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1,<2.2" },
     { name = "structlog", specifier = ">=26.1,<27" },
@@ -377,12 +423,14 @@ name = "autopilot-simulator"
 version = "0.1.0"
 source = { editable = "tools/agent-simulator" }
 dependencies = [
+    { name = "autopilot-action-catalog" },
     { name = "autopilot-contracts" },
     { name = "httpx" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "autopilot-action-catalog", editable = "packages/action-catalog" },
     { name = "autopilot-contracts", editable = "packages/contracts" },
     { name = "httpx", specifier = ">=0.29,<1" },
 ]

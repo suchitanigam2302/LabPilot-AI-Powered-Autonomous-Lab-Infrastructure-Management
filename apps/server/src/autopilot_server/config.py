@@ -20,6 +20,12 @@ class ApiSettings(Settings):
 
     # Encrypts MFA secrets. Losing it locks out everyone who uses MFA.
     app_secret_key: SecretStr = Field(min_length=32)
+    # Signs the short-lived tokens of AI clients. Held by the API alone.
+    token_signing_secret: SecretStr = Field(min_length=32)
+    # Proves that a caller of /internal is our own MCP server.
+    mcp_service_secret: SecretStr = Field(min_length=32)
+    # Shown to people who connect an AI client.
+    mcp_public_url: str = "http://localhost:8100/mcp"
     web_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     # Off until email addresses can be verified. Invitations always work.
     open_registration: bool = False
@@ -33,3 +39,9 @@ class ApiSettings(Settings):
     def session_cookie(self) -> str:
         # The __Host- prefix makes browsers reject cookies set by subdomains.
         return "__Host-session" if self.secure_cookies else "session"
+
+
+class DispatcherSettings(Settings):
+    """Adds the command-signing key, which no other process may hold."""
+
+    command_signing_secret: SecretStr = Field(min_length=32)

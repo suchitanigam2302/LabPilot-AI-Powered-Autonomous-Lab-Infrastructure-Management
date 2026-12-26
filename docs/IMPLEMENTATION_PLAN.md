@@ -1,12 +1,12 @@
 # AI Lab Autopilot: Implementation Plan
 
-The core decisions are finalized (section 6.1). **Phases 0, 1 and 2 are implemented. Phase 3 is next.** Each open security decision in section 6.2 blocks the phase shown there.
+The core decisions are finalized (section 6.1). **Phases 0 to 3 are implemented.** Phase 3 was redefined on 2026-12-26, so the later phases have new numbers. Each open security decision in section 6.2 blocks the phase shown there.
 Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## 1. Approach
 
-- **Read-only first.** Phases 0–4 deliver a useful monitoring and diagnosis product with no ability to change a computer.
-- **Prove safety before power.** Phase 5 builds the full approval flow against simulated computers. Phase 6 connects real ones.
+- **Read-only first.** A computer with only the monitoring agent can never be changed. The executor is a separate, optional program.
+- **Prove safety before power.** Phase 3 builds the full approval flow. Real computers follow only in Phase 6.
 - **Each phase ends in a working demo** and must meet its exit criteria before the next begins.
 
 ## 2. Dependencies
@@ -15,13 +15,13 @@ Context: [ARCHITECTURE.md](ARCHITECTURE.md)
 flowchart TD
   P0[Phase 0: Foundations] --> P1[Phase 1: Identity, tenancy, labs]
   P1 --> P2[Phase 2: Agent and monitoring]
-  P2 --> P3[Phase 3: Alerts]
-  P2 --> P4[Phase 4: MCP and AI diagnosis]
-  P3 --> P4
-  P1 --> P5[Phase 5: Approvals, simulated execution]
+  P2 --> P3[Phase 3: Secure MCP operations]
+  P2 --> P4[Phase 4: Alerts]
+  P3 --> P5[Phase 5: AI diagnosis with Gemini]
   P4 --> P5
-  P5 --> P6[Phase 6: Real execution]
-  P6 --> P7[Phase 7: Pilot and hardening]
+  P3 --> P6[Phase 6: Release to real computers]
+  P5 --> P7[Phase 7: Pilot and hardening]
+  P6 --> P7
 ```
 
 Within phases, these come first because several components rely on them:
@@ -32,12 +32,12 @@ Within phases, these come first because several components rely on them:
 | Tenant context and row-level security | Every tenant table and route |
 | Authorization layer | All routes, delegated tokens |
 | Audit function | Every state-changing feature |
-| Job queue | Alerts, rollups, diagnosis, dispatch |
+| Job queue | Alerts, rollups, diagnosis |
 | `packages/action-catalog` | Action API, proposal tool, dispatcher, executor |
 | Organization settings and `packages/process-catalog` | Ingest, agent collectors, AI views |
 | AI egress gate | Any call to Gemini |
 
-**Parallel work.** Once the contracts are fixed, the web app can use generated types and mock data while the agent is built against a recorded API. In Phase 4, the MCP tools and the Gemini loop can proceed separately.
+**Parallel work.** Once the contracts are fixed, the web app can use generated types and mock data while the agent is built against a recorded API.
 
 ## 3. Phases
 
@@ -81,7 +81,7 @@ Within phases, these come first because several components rely on them:
 - Partitioning, rollups, retention
 - Fleet, lab and computer dashboards
 
-**Built beyond the first plan:** fixed-rule health findings and diagnostic reports, so problems are visible before Phase 3. **Moved out:** credential rotation; until then, retire the computer and enroll it again.
+**Built beyond the first plan:** fixed-rule health findings and diagnostic reports, so problems are visible before the alerts phase. **Moved out:** credential rotation; until then, retire the computer and enroll it again.
 
 **Status on 2026-12-26**
 
@@ -103,7 +103,36 @@ Within phases, these come first because several components rely on them:
 - With default settings, captured agent traffic contains no process data. With process monitoring on, it contains only selected catalog keys, even when browsers and other applications are running.
 - 1,000 simulated computers are sustained with p95 ingest latency under 300 ms.
 
-### Phase 3: Alerts
+### Phase 3: Secure MCP operations
+
+This phase brings together what the first plan called MCP tools, approvals and execution.
+
+- MCP server with read tools, resources, prompts and runbooks, and one tool that proposes an action
+- AI clients of staff: off by default, short-lived, limited to their owner's rights, revocable at once
+- Action catalog, policies, requests, approvals and the maintenance switch
+- Dispatcher that signs commands, and an executor that verifies them and runs only built-in actions
+- Simulated maintenance program, approval screens and action history
+
+**Postponed:** auto-approval of low-risk requests, and MCP tools for alerts, which do not exist yet. **Not included:** the built-in Gemini diagnosis.
+
+**Status on 2026-12-26**
+
+| Criterion | Result |
+|---|---|
+| Every allowed and forbidden state change is tested | Passed, including changes made directly in the database |
+| Nothing is dispatched without a valid approval | Passed; checked by the API, the dispatcher and the database |
+| Tampered, expired, replayed and misdirected envelopes are refused | Passed; replay and tampering also with the real services on Debian 13 |
+| Lost messages and crashes never cause a second execution | Passed |
+| An action's history can be reconstructed from the audit log | Passed |
+| The monitor agent's account cannot trigger an action by itself | Passed on Debian 13 |
+| The tests notice when a protection is removed | Passed for 21 protections, removed one at a time |
+| Each action works on disposable virtual machines | **Open.** On Debian 13 in a container, reading hardware, cleaning temporary files and restarting the print service worked. Nothing has run on a Windows virtual machine, and no computer was restarted |
+| Windows installer | **Open.** Not run, because it needs an administrator |
+| Independent security review of the dispatcher, envelope and executor | **Open** |
+
+**Release gate.** Do not install the executor on a real lab computer until the open rows above and decisions S4 and S5 are settled. `restart_computer` stays disabled after that until low- and medium-risk actions have run in the pilot without a safety incident.
+
+### Phase 4: Alerts
 
 - Rules, evaluation, hysteresis, operating hours
 - Offline detection and lab-level grouping
@@ -115,21 +144,20 @@ Within phases, these come first because several components rely on them:
 - A lab outside operating hours raises no offline alerts.
 - Restarting the worker neither loses nor duplicates alerts.
 
-### Phase 4: MCP server and AI diagnosis (read-only)
+### Phase 5: AI diagnosis with Gemini
 
 - Live check of the chosen model with synthetic data: tool calls, stateless history and the separate report call
 - Description sanitizer with preview, and its reviewed vocabulary
 - The organization's AI switch, off by default
 - Egress gate, built **before** any call that uses monitoring data
-- Delegated tokens, token exchange and the AI API
-- Read tools, resources, prompts and runbooks
+- Tokens bound to one computer and one diagnosis
 - Gemini loop with limits, validation and step logging
 - Per-organization AI setting and the "data sent" view
 - Comparison of `gemini-3.8-flash` and `gemini-helium`
 - Diagnosis screens showing evidence
 - Fake provider and evaluation suite
 
-`propose_maintenance_action` stays disabled. Reports contain manual recommendations only.
+The order of phases 4 and 5 is a proposal and can be changed.
 
 **Exit criteria**
 - The evaluation thresholds in section 4.3 are met.
@@ -140,35 +168,15 @@ Within phases, these come first because several components rely on them:
 - An unknown or unexpected field blocks the request rather than being sent.
 - With AI off, no request to Gemini is made, including from diagnoses already running.
 
-**The product can be piloted at this point as a monitoring and diagnosis tool.**
+### Phase 6: Release to real computers
 
-### Phase 5: Approval workflow with simulated execution
-
-- Action catalog, policies, requests, approvals, maintenance switch
-- Dispatcher and signed envelopes
-- Simulator implements the executor side without changing anything
-- Proposal tool enabled for test organizations
-- Approval screens and action history
+- Signing key in a key management service (S4), and signed installers (S5)
+- Each action tested on disposable Windows and Linux virtual machines
+- Actions released in order of risk: low, then medium, then high
 
 **Exit criteria**
-- Tests cover every allowed and forbidden state change.
-- No code path reaches `dispatched` without a valid approval.
-- Tampered, expired, replayed and misdirected envelopes are all refused.
-- Lost messages and crashes at each step never cause a second execution.
-- An action's full history can be reconstructed from the audit log alone.
-
-### Phase 6: Real execution
-
-- Executor for Windows and Linux with verification, journal and local policy
-- Handlers released in order of risk: low, then medium, then high
-- Signed installers and separate opt-in installation
-
-**Exit criteria**
-- Each handler is tested on disposable virtual machines for both platforms, including symlink and junction attacks on `clear_temp_files`.
 - An independent security review covers the dispatcher, envelope and executor.
-- The monitor agent account cannot trigger an action by itself.
-
-**Release gate:** `restart_computer` stays disabled until low- and medium-risk actions have run in the pilot without a safety incident.
+- The open rows of Phase 3 have passed.
 
 ### Phase 7: Pilot and hardening
 
@@ -278,11 +286,12 @@ S1, S2 and S8 are settled. See section 6.1.
 
 | # | Decision | Recommendation | Needed before |
 |---|---|---|---|
-| **S3** | Gemini Developer API (paid) or Vertex AI for production? | Vertex AI if any college needs a data region, guaranteed zero retention or an enterprise agreement. Confirm model availability there first. Developer API is fine for synthetic data | Real data in Phase 4 |
-| **S4** | Where does the command-signing key live? | In a managed key service that signs without revealing the key. Confirm Ed25519 support when choosing the provider | Phase 5 design; mandatory for Phase 6 |
+| **S3** | Gemini Developer API (paid) or Vertex AI for production? | Vertex AI if any college needs a data region, guaranteed zero retention or an enterprise agreement. Confirm model availability there first. Developer API is fine for synthetic data | Real data in Phase 5 |
+| **S4** | Where does the command-signing key live? | In a managed key service that signs without revealing the key. Confirm Ed25519 support when choosing the provider. Until then the dispatcher refuses to start in production | Phase 6 |
 | **S5** | Who owns the code-signing certificate, and how are agents updated? | A company-owned certificate with restricted release access. Updates go through each college's own tools at first, with no self-update | First agent on a real lab computer |
 | **S6** | Which cloud provider and region, how long are backups kept, and how is a departing college's data deleted? | One region that suits the first colleges, 30-day backups, 30-day recovery period, then deletion | First real college data |
 | **S7** | What is the legal basis for monitoring, how are students told, and may anyone under 18 use the platform? | Staff-only access, a visible notice in each lab, a data-processing agreement per college, and legal review | First real college data |
+| **S9** | May staff connect AI clients over the internet? Lab readings then go to the AI provider each person chose | Not yet. Keep the MCP server on the internal network. If a college needs it, list the allowed providers in its agreement, use OAuth 2.1 instead of pasted tokens, and review security first | MCP server reachable from the internet |
 
 **S3 and S7 matter most,** because they could change what the product is allowed to do rather than only how it is built.
 

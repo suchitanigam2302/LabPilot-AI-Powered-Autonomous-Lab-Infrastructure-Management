@@ -9,7 +9,10 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/server", "apps/mcp-server", "apps/agent", "packages/contracts", "packages/process-catalog", "tools/agent-simulator"]
+members = [
+  "apps/server", "apps/mcp-server", "apps/agent", "apps/executor", "packages/contracts",
+  "packages/process-catalog", "packages/action-catalog", "tools/agent-simulator",
+]
 
 [dependency-groups]
 dev = [
@@ -31,7 +34,7 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["S101"]
+"**/tests/**" = ["S101", "S608"]  # Tests build SQL from their own constants.
 "tools/agent-simulator/**" = ["S311"]  # Invented readings need no secure randomness.
 
 [tool.mypy]
@@ -39,8 +42,9 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 files = [
-  "apps/server/src", "apps/mcp-server/src", "apps/agent/src", "packages/contracts/src",
-  "packages/process-catalog/src", "tools/agent-simulator/src", "scripts",
+  "apps/server/src", "apps/mcp-server/src", "apps/agent/src", "apps/executor/src",
+  "packages/contracts/src", "packages/process-catalog/src", "packages/action-catalog/src",
+  "tools/agent-simulator/src", "scripts",
 ]
 
 [[tool.mypy.overrides]]
@@ -57,22 +61,29 @@ markers = ["db: needs the PostgreSQL container from compose.yaml"]
 # Boundaries from docs/ARCHITECTURE.md section 4.
 [tool.importlinter]
 root_packages = [
-  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_simulator",
-  "autopilot_contracts", "autopilot_process_catalog",
+  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_executor",
+  "autopilot_simulator", "autopilot_contracts", "autopilot_process_catalog",
+  "autopilot_action_catalog",
 ]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Apps never import each other"
 type = "independence"
-modules = ["autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_simulator"]
+modules = [
+  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_executor",
+  "autopilot_simulator",
+]
 
 [[tool.importlinter.contracts]]
 name = "Shared packages never import apps"
 type = "forbidden"
-source_modules = ["autopilot_contracts", "autopilot_process_catalog"]
+source_modules = [
+  "autopilot_contracts", "autopilot_process_catalog", "autopilot_action_catalog",
+]
 forbidden_modules = [
-  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_simulator",
+  "autopilot_server", "autopilot_mcp", "autopilot_agent", "autopilot_executor",
+  "autopilot_simulator",
 ]
 
 [[tool.importlinter.contracts]]
@@ -80,4 +91,30 @@ name = "The agent cannot start programs or open ports"
 type = "forbidden"
 source_modules = ["autopilot_agent"]
 forbidden_modules = ["subprocess", "multiprocessing", "pty", "socketserver"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "The executor never opens network connections"
+type = "forbidden"
+source_modules = ["autopilot_executor"]
+forbidden_modules = ["socket", "ssl", "http", "urllib", "socketserver", "asyncio"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the dispatcher can sign commands"
+type = "forbidden"
+source_modules = ["autopilot_server.api", "autopilot_server.worker", "autopilot_mcp"]
+forbidden_modules = ["autopilot_server.dispatcher"]
+
+[[tool.importlinter.contracts]]
+name = "The dispatcher never touches the API, worker or MCP"
+type = "forbidden"
+source_modules = ["autopilot_server.dispatcher"]
+forbidden_modules = ["autopilot_server.api", "autopilot_server.worker", "mcp"]
+
+[[tool.importlinter.contracts]]
+name = "The MCP server cannot reach the database or start programs"
+type = "forbidden"
+source_modules = ["autopilot_mcp"]
+forbidden_modules = ["sqlalchemy", "asyncpg", "subprocess"]
 allow_indirect_imports = true

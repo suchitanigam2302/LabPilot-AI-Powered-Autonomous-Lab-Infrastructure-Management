@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from autopilot_agent import __version__, collectors, identity
 from autopilot_agent.client import Refused, Unavailable
+from autopilot_agent.exchange import Exchange
 from autopilot_agent.processes import ProcessReader
 from autopilot_agent.store import Buffer, Settings
 
@@ -34,6 +35,8 @@ CATCH_UP_SECONDS = 4
 INVENTORY_SECONDS = 86400
 PAUSED_CHECK_SECONDS = 300
 REFUSED_CHECK_SECONDS = 3600
+# How often to look for results from the maintenance program.
+RESULTS_SECONDS = 3
 FIRST_BACKOFF_SECONDS = 5
 MAX_BACKOFF_SECONDS = 300
 
@@ -69,6 +72,7 @@ class Runner:
         buffer: Buffer,
         readings: Readings | None = None,
         *,
+        exchange: Exchange | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         jitter: Callable[[float, float], float] = random.uniform,
@@ -76,6 +80,7 @@ class Runner:
         self._client = client
         self._buffer = buffer
         self._readings = readings or Readings()
+        self._exchange = exchange
         self._monotonic = monotonic
         self._wall_clock = wall_clock
         self._jitter = jitter
@@ -85,7 +90,8 @@ class Runner:
         self._failures = 0
         self._retry_at = 0.0
         now = monotonic()
-        self._due = {"heartbeat": now, "upload": now, "snapshot": now, "inventory": now}
+        tasks = ("heartbeat", "results", "upload", "snapshot", "inventory")
+        self._due = dict.fromkeys(tasks, now)
         self._last_minute: datetime | None = None
 
     def run(self, stop: threading.Event) -> None:
@@ -104,6 +110,8 @@ class Runner:
         try:
             # The heartbeat goes first, so the off switch is learned before sending.
             self._when_due("heartbeat", self._heartbeat)
+            # Even while monitoring is off: someone approved this action and needs its outcome.
+            self._when_due("results", self._results)
             if self._settings.monitoring_enabled:
                 self._when_due("upload", self._upload)
                 self._when_due("snapshot", self._snapshot)
@@ -137,12 +145,13 @@ class Runner:
 
     def _heartbeat(self) -> float:
         started = self._wall_clock()
-        boot = None
+        boot = executor = None
         if self._settings.monitoring_enabled:
             boot = datetime.fromtimestamp(psutil.boot_time(), UTC)
+            executor = self._exchange.status() if self._exchange else None
         reply: HeartbeatResponse = self._client.post(
             "/heartbeat",
-            HeartbeatRequest(agent_version=__version__, boot_time=boot),
+            HeartbeatRequest(agent_version=__version__, boot_time=boot, executor=executor),
             HeartbeatResponse,
         )
         finished = self._wall_clock()
@@ -157,6 +166,8 @@ class Runner:
         )
         if not reply.monitoring_enabled:
             return PAUSED_CHECK_SECONDS
+        if reply.command and self._exchange:
+            self._exchange.deliver(reply.command)
         return reply.config.heartbeat_seconds
 
     def _apply(self, new: Settings) -> None:
@@ -171,6 +182,22 @@ class Runner:
             log.info("monitoring is %s", "on" if new.monitoring_enabled else "off")
         if new.process_keys != old.process_keys:
             self._due["snapshot"] = self._monotonic()
+
+    def _results(self) -> float:
+        for command_id, event in self._exchange.events() if self._exchange else ():
+            name = f"{command_id}:{event.status}"
+            if self._buffer.was_reported(name):
+                continue
+            try:
+                self._client.post(f"/commands/{command_id}/events", event, Accepted)
+            except Refused as refusal:
+                if refusal.status not in (404, 409, 422):
+                    raise
+                log.warning("result refused: %s", refusal.code)
+            self._buffer.mark_reported(name)
+            # The action may have changed what we report.
+            self._due["snapshot"] = self._due["inventory"] = self._monotonic()
+        return RESULTS_SECONDS
 
     def _upload(self) -> float:
         waiting = self._buffer.oldest(MAX_SAMPLES)

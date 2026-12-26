@@ -1,12 +1,12 @@
 """Authentication and authorization shared by all routes.
 
 Every route must depend on exactly one of: public_route, CurrentSession,
-PendingSession, CurrentAgent or RequireOrg. A test enforces this.
+PendingSession, CurrentAgent, RequireOrg, AiClient or OurService. A test enforces this.
 """
 
 import hmac
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from ipaddress import ip_address
 from typing import Annotated, Any
@@ -210,15 +210,15 @@ def as_inet(value: str) -> str | None:
 
 
 @dataclass(frozen=True)
-class OrgAccess:
-    """The caller's confirmed access to one organization."""
+class Access:
+    """Confirmed access to one organization, by a person or their AI client."""
 
     conn: AsyncConnection
     org_id: UUID
-    session: Session
+    user_id: UUID
     actor: audit.Actor
     org_role: Role | None
-    lab_roles: dict[UUID, Role] = field(default_factory=dict)
+    lab_roles: dict[UUID, Role]
 
     def role_in(self, lab_id: UUID) -> Role | None:
         return highest(self.org_role, self.lab_roles.get(lab_id))
@@ -243,6 +243,8 @@ class OrgAccess:
         event_type: str,
         target_type: str | None = None,
         target_id: UUID | None = None,
+        *,
+        action_request_id: UUID | None = None,
         **data: Any,
     ) -> None:
         await audit.record(
@@ -252,7 +254,32 @@ class OrgAccess:
             target_type=target_type,
             target_id=target_id,
             data=data,
+            action_request_id=action_request_id,
         )
+
+
+@dataclass(frozen=True)
+class OrgAccess(Access):
+    """A person using the web app. AI clients never get this."""
+
+    session: Session
+
+
+async def load_roles(
+    conn: AsyncConnection, org_id: UUID, user_id: UUID
+) -> tuple[Role | None, dict[UUID, Role]]:
+    """A person's current roles: for the whole organization, and for single labs."""
+    org_role: Role | None = None
+    lab_roles: dict[UUID, Role] = {}
+    for role, lab_id in await conn.execute(
+        text("SELECT role, lab_id FROM role_assignments WHERE org_id = :o AND user_id = :u"),
+        {"o": org_id, "u": user_id},
+    ):
+        if lab_id is None:
+            org_role = Role(role)
+        else:
+            lab_roles[lab_id] = Role(role)
+    return org_role, lab_roles
 
 
 async def _support_expiry(conn: AsyncConnection, org_id: UUID, user_id: UUID) -> datetime | None:
@@ -283,17 +310,7 @@ class RequireOrg:
     async def __call__(
         self, org_id: UUID, request: Request, session: CurrentSession, conn: Conn, engine: EngineDep
     ) -> OrgAccess:
-        rows = await conn.execute(
-            text("SELECT role, lab_id FROM role_assignments WHERE org_id = :o AND user_id = :u"),
-            {"o": org_id, "u": session.user_id},
-        )
-        org_role: Role | None = None
-        lab_roles: dict[UUID, Role] = {}
-        for role, lab_id in rows:
-            if lab_id is None:
-                org_role = Role(role)
-            else:
-                lab_roles[lab_id] = Role(role)
+        org_role, lab_roles = await load_roles(conn, org_id, session.user_id)
 
         support = False
         if org_role is None and not lab_roles:
@@ -330,7 +347,7 @@ class RequireOrg:
         granted = allows(role if self.any_lab else org_role, self.permission)
         if not granted:
             raise permission_denied()
-        return OrgAccess(conn, org_id, session, actor, org_role, lab_roles)
+        return OrgAccess(conn, org_id, session.user_id, actor, org_role, lab_roles, session)
 
     @staticmethod
     async def _record_support_use(

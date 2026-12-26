@@ -11,6 +11,7 @@ import pyotp
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
@@ -98,6 +99,16 @@ class SecretBox:
             raise RuntimeError(
                 "An MFA secret cannot be decrypted. Check APP_SECRET_KEY."
             ) from error
+
+
+def signing_key(secret: str, purpose: str) -> Ed25519PrivateKey:
+    """Derive an Ed25519 key. Different purposes give unrelated keys."""
+    seed = HKDF(SHA256(), 32, salt=None, info=purpose.encode()).derive(secret.encode())
+    return Ed25519PrivateKey.from_private_bytes(seed)
+
+
+def key_id(key: Ed25519PublicKey) -> str:
+    return hashlib.sha256(key.public_bytes_raw()).hexdigest()[:16]
 
 
 def matching_totp_step(secret: str, code: str) -> int | None:

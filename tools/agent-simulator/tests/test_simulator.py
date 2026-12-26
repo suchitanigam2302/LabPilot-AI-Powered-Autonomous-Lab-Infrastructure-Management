@@ -1,9 +1,13 @@
 import argparse
+import asyncio
+import json
 from datetime import UTC, datetime
+from uuid import uuid4
 
+import httpx
 import pytest
-from autopilot_contracts import Sample
-from autopilot_simulator import SCENARIOS, local_server, sample
+from autopilot_contracts import CommandEvent, HeartbeatRequest, Sample
+from autopilot_simulator import SCENARIOS, Report, SimulatedComputer, local_server, sample
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
@@ -15,3 +19,28 @@ def test_simulated_computers_stay_on_this_machine() -> None:
     assert local_server("http://localhost:8000")
     with pytest.raises(argparse.ArgumentTypeError):
         local_server("https://lab.example.com")
+
+
+@pytest.mark.parametrize("executor", [True, False])
+def test_only_computers_with_an_executor_answer_commands(executor: bool) -> None:
+    command = str(uuid4())
+    events: list[str] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if request.url.path.endswith("/heartbeat"):
+            assert (HeartbeatRequest.model_validate(body).executor is not None) == executor
+            offered = {"command_id": command, "envelope": "signed"} if executor else None
+            return httpx.Response(200, json={"config": {"process_keys": []}, "command": offered})
+        assert request.url.path == f"/agent/v1/commands/{command}/events"
+        events.append(CommandEvent.model_validate(body).status)
+        return httpx.Response(202, json={"accepted": True})
+
+    async def beat() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(server), base_url="http://localhost"
+        ) as http:
+            await SimulatedComputer(http, Report(), "SIM", "healthy", executor).heartbeat()
+
+    asyncio.run(beat())
+    assert events == (["accepted", "succeeded"] if executor else [])
