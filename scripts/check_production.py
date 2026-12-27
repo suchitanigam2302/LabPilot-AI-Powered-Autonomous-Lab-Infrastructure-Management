@@ -249,7 +249,10 @@ def main() -> None:
                 check_browser(stack)
             check_failures(stack, web)
             print("All checks passed.")
-        except BaseException:
+        except BaseException as error:
+            if "GITHUB_ACTIONS" in os.environ:
+                # Shown on the run's page, because the log needs a sign-in.
+                print("::error::" + " ".join(str(error).split())[:300])
             print(stack.compose("logs", "--no-color", "--tail", "15", check=False)[-6000:])
             raise
         finally:
