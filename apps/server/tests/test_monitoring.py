@@ -380,6 +380,7 @@ def test_silent_computers_become_offline(world: Any) -> None:
         "UPDATE computers SET last_seen_at = now() - interval '6 minutes' WHERE id = $1::uuid",
         quiet.id,
     )
+    world.evaluate(college)
     counts = college.admin.get(f"{college.path}/overview").json()
     assert {c["health"]: c["count"] for c in counts} == {"offline": 1, "healthy": 1}
     search = college.admin.get(f"{college.path}/computers?health=offline").json()["items"]
@@ -411,6 +412,7 @@ async def test_charts_use_raw_data_then_hourly_summaries(world: Any, engine_for:
         device = world.device(college, college.add_lab("A"))
         device.send(*range(1, 31), cpu_percent=20)
         device.send(*range(31, 61), cpu_percent=40)
+        world.evaluate(college)
         return college, f"{college.path}/computers/{device.id}"
 
     college, path = await asyncio.to_thread(prepare)
@@ -491,3 +493,61 @@ def test_the_agent_api_carries_only_signed_commands(world: Any) -> None:
     }
     config = schema["components"]["schemas"]["AgentConfig"]["properties"]
     assert set(config) == {"heartbeat_seconds", "snapshot_seconds", "process_keys"}
+
+
+def stop_worker(world: Any, college: Any, column: str = "health_checked_at") -> None:
+    """Pretend that one of the checks last ran ten minutes ago."""
+    world.sql(
+        f"UPDATE organizations SET {column} = now() - interval '10 minutes', "
+        "created_at = now() - interval '1 day' WHERE id = $1::uuid",
+        college.id,
+    )
+    world.sql(
+        "UPDATE computers SET created_at = now() - interval '1 day' WHERE org_id = $1::uuid",
+        college.id,
+    )
+
+
+@pytest.mark.parametrize("column", ["health_checked_at", "alerts_checked_at"])
+def test_a_stopped_worker_is_never_shown_as_healthy(world: Any, column: str) -> None:
+    college = world.college()
+    device = world.device(college, college.add_lab("A"))
+    device.send(1, cpu_percent=99)  # Not for long enough to be a problem.
+    # Just enrolled: the first check has not run yet.
+    assert detail(college, device)["health"] == "waiting"
+    world.evaluate(college)
+    assert detail(college, device)["health"] == "healthy"
+    assert college.admin.get(f"{college.path}/dashboard").json()["checks_delayed"] is False
+
+    stop_worker(world, college, column)
+    device.send(*range(11), cpu_percent=99)
+    assert detail(college, device)["health"] == "unchecked"
+    dashboard = college.admin.get(f"{college.path}/dashboard").json()
+    assert dashboard["checks_delayed"] is True
+    report = college.admin.get(f"{college.path}/computers/{device.id}/diagnostic-report").json()
+    assert "delayed" in report["summary"]
+
+    world.evaluate(college)
+    assert detail(college, device)["health"] == "warning"
+    assert college.admin.get(f"{college.path}/dashboard").json()["checks_delayed"] is False
+
+
+def test_an_unsupported_agent_learns_who_must_upgrade(world: Any) -> None:
+    college = world.college()
+    device = world.device(college, college.add_lab("A"))
+    body = {"agent_version": "0.1.0"}
+    old = device.post("/heartbeat", {**body, "protocol_version": 0})
+    assert code_of(old) == (426, "agent_upgrade_required")
+    # The agent retries after a 5xx and keeps its readings.
+    new = device.post("/heartbeat", {**body, "protocol_version": 99})
+    assert code_of(new) == (503, "server_upgrade_required")
+
+
+def test_the_previous_protocol_version_still_works(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    college = world.college()
+    device = world.device(college, college.add_lab("A"))
+    monkeypatch.setattr("autopilot_server.api.agent.PROTOCOL_VERSION", 2)
+    assert device.heartbeat().status_code == 200
+    assert device.send(1).json()["accepted"] == 1

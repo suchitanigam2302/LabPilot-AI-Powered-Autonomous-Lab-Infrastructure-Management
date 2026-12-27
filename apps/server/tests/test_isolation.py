@@ -11,6 +11,7 @@ from autopilot_server.api.agent import current_agent
 from autopilot_server.api.ai import AiClient
 from autopilot_server.api.deps import (
     RequireOrg,
+    brief_session,
     current_session,
     pending_session,
     public_route,
@@ -60,7 +61,7 @@ def test_every_route_declares_how_it_is_protected(world: Any) -> None:
                 assert (our_service in found) != (our_worker in found), path
                 assert (our_worker in found) == path.endswith("/mcp-token"), path
                 continue
-            guards = {public_route, current_session, pending_session}
+            guards = {public_route, current_session, brief_session, pending_session}
             if (context.path or "").startswith("/agent/"):
                 guards = {public_route, current_agent}
                 assert (context.path == "/agent/v1/enroll") == (public_route in found)

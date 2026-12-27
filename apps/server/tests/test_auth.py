@@ -1,3 +1,4 @@
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -91,10 +92,7 @@ def test_guessing_passwords_is_limited_even_in_parallel(world: Any) -> None:
     person = world.person().register()
     with ThreadPoolExecutor(8) as pool:
         codes = [r.status_code for r in pool.map(person.login, [f"guess {n}" for n in range(16)])]
-    assert codes.count(401) <= 10
-    # Guesses made at the same moment can block each other, so fewer may have counted.
-    for _ in range(10):
-        person.login("guess")
+    assert sorted(codes) == [401] * 10 + [429] * 6
     refused = person.login()
     assert code_of(refused) == (429, "rate_limited")
     assert refused.headers["Retry-After"] == "900"
@@ -206,3 +204,82 @@ def test_mfa_secret_is_not_stored_in_clear(world: Any) -> None:
     person = world.person().register().enable_mfa()
     rows = world.sql("SELECT secret_encrypted FROM user_mfa WHERE user_id = $1::uuid", person.id)
     assert person.secret.encode() not in rows[0]["secret_encrypted"]
+
+
+def fail_elsewhere(world: Any, count: int, subject: str = "n::text") -> None:
+    """Failed sign-ins from this address a minute ago, by default for other accounts."""
+    world.sql(
+        "INSERT INTO login_attempts (kind, subject_hash, ip, occurred_at) "
+        f"SELECT 'password', sha256(({subject})::bytea), 'testclient', "
+        f"now() - interval '1 minute' FROM generate_series(1, {count}) n"
+    )
+
+
+def test_one_person_cannot_lock_out_a_shared_address(world: Any) -> None:
+    people = [world.person().register() for _ in range(2)]
+    fail_elsewhere(world, 500)
+    # New browsers are slowed down together, but not refused for long.
+    assert people[0].login().status_code == 200
+    refused = people[1].login()
+    assert code_of(refused) == (429, "rate_limited")
+    assert refused.headers["Retry-After"] == "2"
+    # Refused attempts do not extend the wait.
+    time.sleep(2.1)
+    assert people[1].login().status_code == 200
+    # A browser that signed in before does not even notice.
+    assert [people[1].login().status_code for _ in range(5)] == [200] * 5
+
+
+def test_a_known_browser_keeps_its_own_limit(world: Any) -> None:
+    person, stranger = world.person().register(), world.person()
+    assert person.login().status_code == 200
+    stranger.email = person.email
+    fail_elsewhere(world, 60, f"'{person.email}'")
+    assert code_of(stranger.login()) == (429, "rate_limited")
+    assert person.login().status_code == 200
+    assert [person.login("guess").status_code for _ in range(11)] == [401] * 10 + [429]
+
+
+def test_a_browser_mark_works_for_one_account_only(world: Any) -> None:
+    person, other = world.person().register(), world.person().register()
+    person.login()
+    header = person.login().headers["set-cookie"]
+    assert "__Host-browser=" in header and "HttpOnly" in header
+    fail_elsewhere(world, 60, f"'{other.email}'")
+    person.email = other.email
+    assert code_of(person.login()) == (429, "rate_limited")
+    person.http.cookies.set("__Host-browser", "made.up", domain="testserver.local", path="/")
+    assert code_of(person.login()) == (429, "rate_limited")
+
+
+def test_only_our_proxy_may_name_the_address(world: Any) -> None:
+    person = world.person().register()
+
+    def seen_from(client: tuple[str, int], proxies: list[str]) -> str:
+        app = create_app(world.settings(trusted_proxies=proxies))
+        with TestClient(app, base_url="https://testserver", client=client) as http:
+            response = http.post(
+                "/api/v1/auth/login",
+                json={"email": person.email, "password": PASSWORD},
+                # The first address is what a visitor might invent.
+                headers={
+                    "Origin": "https://testserver",
+                    "X-Forwarded-For": "192.0.2.66, 203.0.113.9",
+                },
+            )
+            assert response.status_code == 200
+            sessions = http.get("/api/v1/me/sessions").json()
+            address: str = next(s["ip"] for s in sessions if s["current"])
+            return address
+
+    assert seen_from(("10.0.0.5", 1), ["10.0.0.0/24"]) == "203.0.113.9"
+    assert seen_from(("198.51.100.7", 1), ["10.0.0.0/24"]) == "198.51.100.7"
+    assert seen_from(("10.0.0.5", 1), []) == "10.0.0.5"
+
+
+@pytest.mark.parametrize(
+    ("env", "proxies"), [("production", None), ("staging", None), ("test", ["0.0.0.0/0"])]
+)
+def test_unsafe_proxy_settings_stop_the_api(world: Any, env: str, proxies: Any) -> None:
+    with pytest.raises(ValueError, match="TRUSTED_PROXIES"):
+        world.settings(app_env=env, ai_provider="none", trusted_proxies=proxies)

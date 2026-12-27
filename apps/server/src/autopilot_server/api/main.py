@@ -12,8 +12,10 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from autopilot_server import __version__
 from autopilot_server.api import (
@@ -38,7 +40,8 @@ from autopilot_server.api.errors import ApiError, problem
 from autopilot_server.config import ApiSettings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.logging import configure_logging
-from autopilot_server.security import SecretBox
+from autopilot_server.security import BrowserMark, SecretBox
+from autopilot_server.throttle import SLOW_SECONDS, TooManyAttempts
 from autopilot_server.tokens import TokenSigner
 
 log = structlog.stdlib.get_logger(__name__)
@@ -84,6 +87,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.secret_box = SecretBox(settings.app_secret_key.get_secret_value())
+    app.state.browser_mark = BrowserMark(settings.app_secret_key.get_secret_value())
     app.state.token_signer = TokenSigner(settings.token_signing_secret.get_secret_value())
     app.state.agent_limiter = agent.RequestLimiter(agent.REQUESTS_PER_MINUTE)
     app.state.ai_limiter = agent.RequestLimiter(ai.REQUESTS_PER_MINUTE)
@@ -129,6 +133,27 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Cache-Control"] = "no-store"
+        return response
+
+    if settings.trusted_proxies:
+        # Added last, so it runs first and everything else sees the real address.
+        app.add_middleware(
+            ProxyHeadersMiddleware, trusted_hosts=[str(n) for n in settings.trusted_proxies]
+        )
+
+    @app.exception_handler(PoolTimeout)
+    async def busy(request: Request, _: PoolTimeout) -> JSONResponse:
+        log.warning("connection_pool_full")
+        response = problem(request, 503, "busy", detail="The server is busy. Try again shortly.")
+        response.headers["Retry-After"] = "5"
+        return response
+
+    @app.exception_handler(TooManyAttempts)
+    async def too_many_attempts(request: Request, error: TooManyAttempts) -> JSONResponse:
+        wait = "a few seconds" if error.retry_after <= SLOW_SECONDS else "a few minutes"
+        detail = f"Too many attempts. Wait {wait} and try again."
+        response = problem(request, 429, "rate_limited", detail=detail)
+        response.headers["Retry-After"] = str(error.retry_after)
         return response
 
     @app.exception_handler(ApiError)

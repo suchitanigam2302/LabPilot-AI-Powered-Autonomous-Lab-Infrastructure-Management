@@ -140,7 +140,9 @@ function AlertList({ query, filtered }: { query: string; filtered: boolean }) {
           <Empty>
             {filtered
               ? 'No alerts match these filters.'
-              : 'No active alerts. Every monitored computer is within its limits.'}
+              : overview.data?.checks_delayed
+                ? 'No known alerts.'
+                : 'No active alerts. Every monitored computer is within its limits.'}
           </Empty>
         ) : (
           <>

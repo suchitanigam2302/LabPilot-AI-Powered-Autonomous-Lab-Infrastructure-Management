@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, ClassVar
+from uuid import UUID, uuid4
 
 import pytest
 from autopilot_agent import cli
@@ -12,6 +13,8 @@ from autopilot_agent.client import Client, Refused, Unavailable
 from autopilot_agent.runner import Accepted, Readings, Runner
 from autopilot_agent.store import MAX_BUFFERED, Buffer, Identity, Settings
 from autopilot_contracts import (
+    CommandEvent,
+    CommandResult,
     HeartbeatRequest,
     HeartbeatResponse,
     MetricsResponse,
@@ -167,13 +170,132 @@ def test_a_restart_remembers_the_off_switch(lab: Lab) -> None:
     assert len(lab.buffer) == 0
 
 
-@pytest.mark.parametrize("status", [401, 403, 409, 426])
-def test_a_refused_agent_stops_and_deletes_its_buffer(lab: Lab, status: int) -> None:
+def test_a_refusal_because_monitoring_is_off_deletes_the_buffer(lab: Lab) -> None:
     lab.run(3)
-    lab.failure = Refused(status, "refused", "No.")
-    lab.run(2)
+    lab.failure = Unavailable("offline")
+    lab.run(10)
+    lab.failure = Refused(403, "monitoring_disabled", "Off.")
+    lab.run(6)
     assert len(lab.buffer) == 0
     assert lab.buffer.load_settings().monitoring_enabled is False
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "credential_revoked"),
+        (403, "organization_suspended"),
+        (409, "identity_conflict"),
+        (426, "agent_upgrade_required"),
+    ],
+)
+def test_any_other_refusal_pauses_but_keeps_the_buffer(lab: Lab, status: int, code: str) -> None:
+    lab.run(3)
+    lab.failure = Unavailable("offline")
+    lab.run(60)
+    lab.failure = Refused(status, code, "No.")
+    lab.run(10)
+    waiting = len(lab.buffer)
+    assert waiting >= 55
+    lab.run(30)
+    assert len(lab.buffer) == waiting  # Nothing new is measured.
+    assert lab.buffer.load_settings().monitoring_enabled is False
+    # The mistake is corrected, and the agent notices within minutes.
+    lab.failure = None
+    lab.run(8)
+    assert len(lab.times()) >= 55
+    assert len(lab.buffer) <= 1
+
+
+def test_a_refused_agent_deletes_readings_after_a_day(lab: Lab) -> None:
+    lab.run(3)
+    lab.failure = Unavailable("offline")
+    lab.run(10)
+    lab.failure = Refused(401, "credential_revoked", "No.")
+    lab.run(10)
+    assert len(lab.buffer) > 0
+    lab.seconds += 24 * 3600
+    lab.run(1)
+    assert len(lab.buffer) == 0
+
+
+def test_a_refused_result_does_not_delay_the_next_heartbeat(lab: Lab) -> None:
+    class OneResult:
+        def status(self) -> None:
+            return None
+
+        def events(self) -> list[tuple[UUID, CommandEvent]]:
+            result = CommandResult(code="ok")
+            return [(uuid4(), CommandEvent(status="failed", occurred_at=START, result=result))]
+
+    lab.run(1)
+    lab.runner._exchange = OneResult()  # type: ignore[assignment]
+    lab.failure = Refused(401, "credential_revoked", "No.")
+    lab.run(10)
+    lab.failure = None
+    lab.sent.clear()
+    lab.run(7)
+    assert lab.count("/heartbeat") > 0
+
+
+def fill_drive(buffer: Buffer) -> None:
+    """Stop the file from growing. SQLite then reports "database or disk is full"."""
+    assert buffer._db
+    buffer._db.execute("PRAGMA max_page_count = 1")
+
+
+def test_a_full_drive_never_stops_the_agent(lab: Lab, tmp_path: Path) -> None:
+    lab.run(3)
+    fill_drive(lab.buffer)
+    lab.failure = Unavailable("offline")
+    lab.run(3 * 60)
+    assert lab.buffer._saved is False
+    assert len(lab.buffer) >= 175
+    lab.failure = None
+    lab.run(10)
+    times = lab.times()
+    assert len(times) == len(set(times)) >= 185
+    assert len(lab.buffer) <= 1
+    # With space again, everything is on the drive for the next start.
+    assert lab.buffer._db
+    lab.buffer._db.execute("PRAGMA max_page_count = 100000")
+    lab.failure = Unavailable("offline")
+    lab.run(30)
+    lab.buffer.close()
+    lab.buffer = Buffer(tmp_path)
+    assert len(lab.buffer) >= 28
+    assert lab.buffer.load_settings().monitoring_enabled is True
+
+
+def test_the_off_switch_works_on_a_full_drive(lab: Lab, tmp_path: Path) -> None:
+    lab.run(3)
+    lab.failure = Unavailable("offline")
+    lab.run(60)
+    fill_drive(lab.buffer)
+    lab.run(60)
+    assert lab.buffer._saved is False
+    lab.failure = None
+    lab.monitoring = False
+    lab.run(6)
+    assert len(lab.buffer) == 0
+    lab.buffer.close()
+    lab.buffer = Buffer(tmp_path)
+    assert len(lab.buffer) == 0
+    assert lab.buffer.load_settings().monitoring_enabled is False
+
+
+def test_the_agent_starts_without_a_usable_drive(tmp_path: Path) -> None:
+    buffer = Buffer(tmp_path / "missing")
+    buffer.save_settings(Settings(monitoring_enabled=True))
+    buffer.add(Sample(ts=START))
+    assert len(buffer) == 1
+    (tmp_path / "missing").mkdir()
+    buffer.add(Sample(ts=START + timedelta(minutes=1)))
+    buffer.close()
+    reopened = Buffer(tmp_path / "missing")
+    assert len(reopened) == 2
+    assert reopened.load_settings().monitoring_enabled is True
+    reopened.close()
 
 
 def test_retries_slow_down(lab: Lab) -> None:

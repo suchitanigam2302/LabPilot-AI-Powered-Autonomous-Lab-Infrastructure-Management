@@ -10,6 +10,7 @@ from typing import Any, Protocol
 
 import psutil
 from autopilot_contracts import (
+    MAX_SAMPLE_AGE_HOURS,
     MAX_SAMPLES,
     HeartbeatRequest,
     HeartbeatResponse,
@@ -34,7 +35,6 @@ UPLOAD_SECONDS = 60
 CATCH_UP_SECONDS = 4
 INVENTORY_SECONDS = 86400
 PAUSED_CHECK_SECONDS = 300
-REFUSED_CHECK_SECONDS = 3600
 # How often to look for results from the maintenance program.
 RESULTS_SECONDS = 3
 FIRST_BACKOFF_SECONDS = 5
@@ -120,7 +120,7 @@ class Runner:
         except Unavailable as reason:
             self._back_off(str(reason))
         except Refused as refusal:
-            self._stop_collecting(refusal)
+            self._pause(refusal)
 
     def _when_due(self, task: str, work: Callable[[], float]) -> None:
         now = self._monotonic()
@@ -156,6 +156,8 @@ class Runner:
         )
         finished = self._wall_clock()
         self._offset = reply.server_time - (started + (finished - started) / 2)
+        if not reply.monitoring_enabled:
+            self._buffer.clear()
         self._apply(
             Settings(
                 monitoring_enabled=reply.monitoring_enabled,
@@ -173,7 +175,6 @@ class Runner:
     def _apply(self, new: Settings) -> None:
         old, self._settings = self._settings, new
         if not new.monitoring_enabled:
-            self._buffer.clear()
             self._last_minute = None
         if new == old:
             return
@@ -236,9 +237,21 @@ class Runner:
         self._retry_at = self._monotonic() + delay
         log.warning("server unavailable (%s), retrying in %.0f s", reason, delay)
 
-    def _stop_collecting(self, refusal: Refused) -> None:
-        """Revoked, copied, outdated or switched off: measure nothing until told otherwise."""
-        log.error("stopped: %s", refusal)
+    def _pause(self, refusal: Refused) -> None:
+        """Measure nothing until the server agrees again.
+
+        Only the off switch deletes readings. Any other refusal may be a mistake
+        that is corrected later, such as a restored database.
+        """
+        log.error("paused: %s", refusal)
         self._apply(self._settings.model_copy(update={"monitoring_enabled": False}))
-        wait = PAUSED_CHECK_SECONDS if refusal.status == 403 else REFUSED_CHECK_SECONDS
-        self._due["heartbeat"] = self._monotonic() + wait * self._jitter(0.8, 1.2)
+        now, wait = self._monotonic(), PAUSED_CHECK_SECONDS * self._jitter(0.8, 1.2)
+        if refusal.code == "monitoring_disabled":
+            self._buffer.clear()
+            self._due["heartbeat"] = now + wait
+            return
+        oldest = self._wall_clock() + self._offset - timedelta(hours=MAX_SAMPLE_AGE_HOURS)
+        self._buffer.forget_before(oldest)
+        # Everything waits, so a result that is refused too cannot delay the next heartbeat.
+        self._due["heartbeat"] = now
+        self._retry_at = now + wait

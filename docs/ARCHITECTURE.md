@@ -272,10 +272,12 @@ Payloads are in [API_CONTRACTS.md](API_CONTRACTS.md#5-agent-api).
 
 **Reliability**
 
-- Samples go to a local SQLite buffer first and are deleted only after the server acknowledges them. Beyond 24 h, the oldest are dropped.
+- Samples are kept in memory and in a local SQLite file until the server acknowledges them. Beyond 24 h, the oldest are dropped.
+- If the file cannot be written, for example because the drive is full, the agent continues from memory and writes the file again as soon as it can. Until then a restart loses the readings that were not sent.
+- Only turning monitoring off deletes unsent samples. After any other refusal the agent pauses, keeps them, and asks again every 5 minutes.
 - Uploads are safe to repeat: the server ignores duplicates of `(computer_id, ts)`.
 - On failure the agent backs off exponentially from 5 s to 5 min with full jitter, so a lab powering on at 9 a.m. does not stampede the server.
-- Each request includes `protocol_version`. The server returns `426` for unsupported versions.
+- Each request includes `protocol_version`. The server accepts the current version and the one before it, and returns `426` to older agents.
 
 **Clocks.** Lab clocks are often wrong. Each response includes `server_time`, and the agent uses the offset to stamp samples and evaluate command expiry.
 
@@ -340,7 +342,8 @@ Every minute the worker compares recent readings with fixed rules in code. No AI
 | Identity used by another computer | At once | Always | 24 h after the last attempt |
 
 - Silence never closes a finding. Late readings fill in charts but never open one.
-- A computer's health is `healthy`, `warning`, `critical`, `offline`, `waiting` (too little data) or `monitoring_off`. It is worked out when read, so it cannot be out of date.
+- A computer's health is `healthy`, `warning`, `critical`, `offline`, `waiting` (too little data), `unchecked` or `monitoring_off`. It is worked out when read.
+- The worker saves the time of each health and alert check. If either is older than 5 minutes, no computer is called `healthy`: it is `unchecked`, and every page of the organization says that the checks are delayed.
 - The **diagnostic report** combines findings, manual next steps, 24-hour statistics and the report's own limits. It is created on request and not stored.
 
 Findings explain a problem on a computer's page. [Alerts](#6-alerting) are for rules that a college can change.
@@ -520,6 +523,17 @@ Roles are assigned for a whole organization or for one lab. A person can hold di
 `org_admin` is always organization-wide. The other roles apply within their assigned scope. Requests for resources outside a person's scope return `404`, so they do not reveal that the resource exists.
 
 **Two-step verification** is mandatory for org_admin and support staff. Until it is on, the API refuses every request to the organization, including for someone who was just promoted. It is optional for other roles.
+
+**Limits on guessing.** Counted over 15 minutes:
+
+| Who | Limit | Afterwards |
+|---|---|---|
+| One account from one address | 10 failures | Refused until they expire |
+| One account from anywhere | 50 failures | Refused until they expire |
+| One address, any accounts | 100 failures | One attempt every 2 seconds for the whole address |
+| A browser this account signed in with before | 10 failures of its own | Refused until they expire. The other three limits do not apply to it |
+
+An address is slowed down and not refused, because a whole college often shares one. Someone who attacks without pause can still make it hard to sign in there with a *new* browser. The browser is recognised by a signed, random cookie that gives no access and lasts 180 days.
 
 **Support access.** Our staff have no access to any organization by default:
 
@@ -703,7 +717,8 @@ Development uses Docker Compose. Production runs the **same images** on a manage
 - The database accepts connections only from the private network.
 - Outbound internet access is blocked by default. Only the worker may reach the Gemini endpoint.
 - Agents refuse plain HTTP unless a development flag is set.
-- The API must trust the load balancer's forwarded client address (`FORWARDED_ALLOW_IPS`). Otherwise everyone appears to share one address, and sign-in limits would lock out all colleges together.
+- `TRUSTED_PROXIES` lists the addresses or networks of our own proxies, for example `["10.0.0.0/24"]`. Only their `X-Forwarded-For` is believed. In staging and production the API does not start without it; use `[]` when there is no proxy. Run uvicorn with `--no-proxy-headers`, so that this is the only place that decides.
+- `DATABASE_CONNECTIONS` (default 15) limits the connections of each process. A request never needs a second one while it holds one, and gets `503 busy` when none becomes free.
 - Development, staging and production use separate cloud projects, databases and keys. Real college data never leaves production.
 
 To stay portable, services keep no local state, read configuration from the environment, and use PostgreSQL without provider-specific extensions.

@@ -72,6 +72,30 @@ def csrf_token(session_token: str) -> str:
     return hmac.new(session_token.encode(), b"csrf", hashlib.sha256).hexdigest()
 
 
+class BrowserMark:
+    """Lets a browser prove that an account signed in with it before.
+
+    It gives no access. It only keeps that browser's failed sign-ins apart from those
+    of strangers, who could otherwise use up the account's or the address's limit.
+    """
+
+    def __init__(self, key: str) -> None:
+        self._key = HKDF(SHA256(), 32, salt=None, info=b"browser-mark-v1").derive(key.encode())
+
+    def _sign(self, browser: str, email: str) -> str:
+        return hmac.new(self._key, f"{browser}:{email}".encode(), hashlib.sha256).hexdigest()
+
+    def issue(self, email: str, browser: str | None = None) -> str:
+        browser = browser or secrets.token_urlsafe(16)
+        return f"{browser}.{self._sign(browser, email)}"
+
+    def browser(self, mark: str, email: str) -> str | None:
+        """The browser's random name, if the mark is ours and for this account."""
+        browser, _, signature = mark.partition(".")
+        valid = hmac.compare_digest(signature.encode(), self._sign(browser, email).encode())
+        return browser if valid else None
+
+
 def new_recovery_codes() -> list[str]:
     raw = [pyotp.random_base32(32)[:16].lower() for _ in range(RECOVERY_CODE_COUNT)]
     return ["-".join(code[i : i + 4] for i in range(0, 16, 4)) for code in raw]

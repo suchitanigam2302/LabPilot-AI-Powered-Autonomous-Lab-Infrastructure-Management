@@ -796,6 +796,8 @@ class AlertCounts(BaseModel):
 class Dashboard(BaseModel):
     generated_at: datetime
     monitoring_enabled: bool
+    # Our own checks have not run lately, so new problems and alerts may be missing.
+    checks_delayed: bool
     computers: int
     # Averages use only computers with a reading from the last 10 minutes.
     reporting: int

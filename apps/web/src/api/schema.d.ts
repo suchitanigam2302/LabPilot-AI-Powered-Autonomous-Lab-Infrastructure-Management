@@ -2078,7 +2078,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
             /**
              * Lab Id
              * Format: uuid
@@ -2107,7 +2107,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
             /**
              * Lab Id
              * Format: uuid
@@ -2334,7 +2334,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
             /** Limitations */
             limitations: string[];
             /** Metrics */
@@ -2667,7 +2667,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
             /** Hostname */
             hostname: string;
             /**
@@ -2736,7 +2736,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
             /** Hostname */
             hostname: string;
             /**
@@ -2965,6 +2965,8 @@ export interface components {
             alerts: components["schemas"]["AlertCounts"];
             /** Attention */
             attention: components["schemas"]["Computer"][];
+            /** Checks Delayed */
+            checks_delayed: boolean;
             /** Computers */
             computers: number;
             /** Cpu Percent */
@@ -3314,7 +3316,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
         };
         /** HeartbeatRequest */
         HeartbeatRequest: {
@@ -4386,7 +4388,7 @@ export interface operations {
         parameters: {
             query?: {
                 lab_id?: string | null;
-                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off") | null;
+                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -5790,7 +5792,7 @@ export interface operations {
                 limit?: number;
                 cursor?: string | null;
                 lab_id?: string | null;
-                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "monitoring_off") | null;
+                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off") | null;
                 q?: string | null;
             };
             header?: never;

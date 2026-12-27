@@ -10,7 +10,7 @@ from autopilot_contracts.ai import Health
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
 
-from autopilot_server.api.computers import COMPUTERS, PERIODS, computer_view, visible
+from autopilot_server.api.computers import CHECKED, COMPUTERS, PERIODS, computer_view, visible
 from autopilot_server.api.deps import OrgAccess, RequireOrg
 from autopilot_server.api.maintenance import REQUESTS, blocked_by
 from autopilot_server.api.schemas import (
@@ -105,10 +105,19 @@ async def get_dashboard(access: Reader) -> Dashboard:
         .mappings()
         .all()
     )
-    enabled = await access.conn.scalar(
-        text("SELECT monitoring_enabled FROM organizations WHERE id = :org"),
-        {"org": access.org_id},
-    )
+    state = (
+        await access.conn.execute(
+            text(
+                f"""
+                SELECT monitoring_enabled AS enabled, monitoring_enabled AND NOT {CHECKED}
+                    AND GREATEST(created_at, (SELECT max(ended_at) FROM monitoring_pauses))
+                        < now() - interval '5 minutes' AS delayed
+                FROM organizations o WHERE id = :org
+                """  # noqa: S608 - a fixed expression
+            ),
+            {"org": access.org_id},
+        )
+    ).one()
 
     now = datetime.now(UTC)
     by_lab: dict[UUID, list[Mapping[str, Any]]] = defaultdict(list)
@@ -139,7 +148,8 @@ async def get_dashboard(access: Reader) -> Dashboard:
     everything = [dict(row) for row in computers]
     return Dashboard(
         generated_at=now,
-        monitoring_enabled=bool(enabled),
+        monitoring_enabled=state.enabled,
+        checks_delayed=state.delayed,
         computers=len(computers),
         health=_counts(everything),
         labs=summaries,

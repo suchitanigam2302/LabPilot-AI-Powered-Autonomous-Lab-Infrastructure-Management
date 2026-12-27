@@ -16,6 +16,7 @@ from uuid import UUID
 from autopilot_contracts import (
     FINGERPRINT_HEADER,
     MAX_SAMPLE_AGE_HOURS,
+    OLDEST_PROTOCOL_VERSION,
     PROTOCOL_VERSION,
     AgentConfig,
     AgentRequest,
@@ -88,7 +89,7 @@ class Agent:
     actor: audit.Actor
 
 
-async def current_agent(request: Request, conn: Conn, engine: EngineDep) -> Agent:
+async def current_agent(request: Request, conn: Conn) -> Agent:
     scheme, _, credential = request.headers.get("authorization", "").partition(" ")
     row = None
     if scheme.lower() == "bearer" and credential.startswith("ald_"):
@@ -105,7 +106,7 @@ async def current_agent(request: Request, conn: Conn, engine: EngineDep) -> Agen
     fingerprint = request.headers.get(FINGERPRINT_HEADER, "")
     if not hmac.compare_digest(fingerprint.encode(), row.fingerprint_hash.encode()):
         # Refuse the copy, but leave the original computer working.
-        await _record_conflict(engine, row.org_id, row.computer_id)
+        await _record_conflict(conn, row.org_id, row.computer_id)
         raise ApiError(409, "identity_conflict", "Another computer uses this identity.")
     if row.org_status != "active":
         raise _suspended()
@@ -116,28 +117,31 @@ async def current_agent(request: Request, conn: Conn, engine: EngineDep) -> Agen
     return Agent(conn, row.computer_id, row.org_id, actor)
 
 
-async def _record_conflict(engine: EngineDep, org_id: UUID, computer_id: UUID) -> None:
-    # A separate transaction, because the refused request rolls back.
-    async with engine.begin() as conn:
-        await set_organization(conn, org_id)
-        await conn.execute(
-            text(
-                """
-                UPDATE computers SET identity_conflict_at = now() WHERE id = :id
-                    AND (identity_conflict_at IS NULL
-                        OR identity_conflict_at < now() - interval '10 minutes')
-                """
-            ),
-            {"id": computer_id},
-        )
+async def _record_conflict(conn: AsyncConnection, org_id: UUID, computer_id: UUID) -> None:
+    await set_organization(conn, org_id)
+    await conn.execute(
+        text(
+            """
+            UPDATE computers SET identity_conflict_at = now() WHERE id = :id
+                AND (identity_conflict_at IS NULL
+                    OR identity_conflict_at < now() - interval '10 minutes')
+            """
+        ),
+        {"id": computer_id},
+    )
+    # Now, because the refused request rolls back.
+    await conn.commit()
 
 
 CurrentAgent = Annotated[Agent, Depends(current_agent, scope="function")]
 
 
 def _check_version(body: AgentRequest) -> None:
-    if body.protocol_version != PROTOCOL_VERSION:
+    if body.protocol_version < OLDEST_PROTOCOL_VERSION:
         raise ApiError(426, "agent_upgrade_required", "Install a supported agent version.")
+    if body.protocol_version > PROTOCOL_VERSION:
+        # The agent is fine and this server is behind, so it should simply try again later.
+        raise ApiError(503, "server_upgrade_required", "This server is older than the agent.")
 
 
 async def _settings(agent: Agent) -> MonitoringSettings:
@@ -153,16 +157,13 @@ async def enroll(body: EnrollRequest, request: Request, engine: EngineDep) -> En
     _check_version(body)
     ip = client_ip(request)
     # Only failures count, because a whole lab often shares one address.
-    attempt = await throttle.begin_attempt(
-        engine, "enroll", body.enrollment_token, ip, throttle.ENROLL
-    )
-    if attempt is None:
-        raise slow_down(900)
-    # Not a dependency: holding one connection while the throttle needs another
-    # could use up the pool when a whole lab enrolls at once.
+    async with engine.begin() as conn:
+        attempt = await throttle.begin_attempt(
+            conn, "enroll", body.enrollment_token, ip, throttle.ENROLL
+        )
     async with engine.begin() as conn:
         response = await _enroll(conn, body, request.state.request_id, ip)
-    await throttle.succeed(engine, attempt)
+        await throttle.succeed(conn, attempt)
     return response
 
 

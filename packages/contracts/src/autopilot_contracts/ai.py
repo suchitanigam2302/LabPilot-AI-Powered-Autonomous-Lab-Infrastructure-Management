@@ -15,7 +15,10 @@ Metric = Literal["cpu", "memory", "disk"]
 Window = Literal["1h", "6h", "24h", "7d"]
 Risk = Literal["low", "medium", "high"]
 # "waiting" means there is not enough recent data to judge.
-Health = Literal["healthy", "warning", "critical", "offline", "waiting", "monitoring_off"]
+# "unchecked" means that data arrives but our own checks have not run lately.
+Health = Literal[
+    "healthy", "warning", "critical", "offline", "waiting", "unchecked", "monitoring_off"
+]
 RequestStatus = Literal[
     "pending_approval",
     "approved",

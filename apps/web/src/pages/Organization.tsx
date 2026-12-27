@@ -133,6 +133,13 @@ function Workspace({ organization }: { organization: MyOrganization }) {
             </Notice>
           </div>
         )}
+        {overview.data?.checks_delayed && (
+          <div className="mb-6">
+            <Notice kind="error">
+              The automatic checks are delayed. Readings still arrive, but new problems and alerts may be missing here.
+            </Notice>
+          </div>
+        )}
         <Outlet context={context} />
       </main>
     </div>

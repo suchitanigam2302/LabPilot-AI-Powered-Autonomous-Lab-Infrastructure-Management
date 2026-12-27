@@ -60,6 +60,7 @@ erDiagram
 | `ai_diagnosis_enabled` | boolean | Default `false` |
 | `daily_diagnosis_limit` | integer | Default 100 |
 | `mcp_access_enabled` | boolean | Default `false`; AI clients of staff |
+| `health_checked_at`, `alerts_checked_at` | timestamptz | When the worker last ran each check; written by the worker only |
 
 ### `process_monitoring_selections`
 
@@ -347,7 +348,7 @@ A trigger refuses a row unless its request is approved, unexpired and for the sa
 
 - **`jobs`**: `id`, `queue` (`default`, `ai`), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
 - **`idempotency_keys`**: `org_id`, `user_id`, `key`, `request_hash`, `response`, `expires_at` (24 h).
-- **`login_attempts`**: `kind`, `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
+- **`login_attempts`**: `kind` (`password`, `device` for a known browser, `reauth`, `mfa`, `register`, `enroll`), `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
 
 ## 11. Tenant isolation
 

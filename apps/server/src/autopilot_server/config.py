@@ -1,6 +1,13 @@
 from typing import Literal, Self
 
-from pydantic import Field, PostgresDsn, SecretStr, field_validator, model_validator
+from pydantic import (
+    Field,
+    IPvAnyNetwork,
+    PostgresDsn,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +20,8 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Each process gets its own database role, so there is no default.
     database_url: PostgresDsn
+    # The most connections that one process opens.
+    database_connections: int = Field(default=15, ge=1)
 
 
 class AiSettings(Settings):
@@ -48,13 +57,29 @@ class ApiSettings(AiSettings):
     # Shown to people who connect an AI client.
     mcp_public_url: str = "http://localhost:8100/mcp"
     web_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Addresses or networks of our own reverse proxies. Only their X-Forwarded-For is
+    # believed. Must be set in staging and production, to [] without a proxy.
+    trusted_proxies: list[IPvAnyNetwork] | None = None
     # Off until email addresses can be verified. Invitations always work.
     open_registration: bool = False
     registrations_per_hour_per_ip: int = 10
 
+    @model_validator(mode="after")
+    def know_the_proxies(self) -> Self:
+        # A forgotten proxy would give everyone the same address, in limits and in the log.
+        if self.trusted_proxies is None and self.app_env in ("staging", "production"):
+            raise ValueError("set TRUSTED_PROXIES, or [] when there is no proxy")
+        if any(network.prefixlen == 0 for network in self.trusted_proxies or []):
+            raise ValueError("TRUSTED_PROXIES must not include every address")
+        return self
+
     @property
     def secure_cookies(self) -> bool:
         return self.app_env != "development"
+
+    @property
+    def browser_cookie(self) -> str:
+        return "__Host-browser" if self.secure_cookies else "browser"
 
     @property
     def session_cookie(self) -> str:

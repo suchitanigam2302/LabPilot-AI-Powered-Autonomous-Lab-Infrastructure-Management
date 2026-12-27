@@ -12,6 +12,10 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 PROTOCOL_VERSION = 1
+# The server also accepts the version before the current one, because lab computers
+# are never all upgraded at the same moment. When raising PROTOCOL_VERSION to n, set
+# this to n - 1.
+OLDEST_PROTOCOL_VERSION = 1
 FINGERPRINT_HEADER = "X-Agent-Fingerprint"
 MAX_SAMPLES = 60
 MAX_BODY_BYTES = 256 * 1024
@@ -207,6 +211,7 @@ __all__ = [
     "MAX_BODY_BYTES",
     "MAX_SAMPLES",
     "MAX_SAMPLE_AGE_HOURS",
+    "OLDEST_PROTOCOL_VERSION",
     "PROTOCOL_VERSION",
     "AgentConfig",
     "Command",

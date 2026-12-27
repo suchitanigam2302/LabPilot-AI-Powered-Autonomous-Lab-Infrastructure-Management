@@ -8,6 +8,8 @@ def create_engine(settings: Settings) -> AsyncEngine:
     return create_async_engine(
         url,
         pool_pre_ping=True,
+        pool_size=min(5, settings.database_connections),
+        max_overflow=max(0, settings.database_connections - 5),
         pool_timeout=5,
         # Never echo parameter values, which may hold personal data, in errors.
         hide_parameters=True,

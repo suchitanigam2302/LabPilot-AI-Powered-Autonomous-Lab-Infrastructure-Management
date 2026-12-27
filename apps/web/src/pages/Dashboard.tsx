@@ -261,7 +261,7 @@ export function Dashboard() {
                       ))}
                     </Table>
                   ) : (
-                    <Empty>No computer has a problem.</Empty>
+                    <Empty>{data.checks_delayed ? 'No known problems.' : 'No computer has a problem.'}</Empty>
                   )}
                 </Section>
                 <Section title="Labs">

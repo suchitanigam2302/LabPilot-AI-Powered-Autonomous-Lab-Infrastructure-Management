@@ -993,6 +993,7 @@
               "critical",
               "offline",
               "waiting",
+              "unchecked",
               "monitoring_off"
             ],
             "title": "Health",
@@ -1059,6 +1060,7 @@
               "critical",
               "offline",
               "waiting",
+              "unchecked",
               "monitoring_off"
             ],
             "title": "Health",
@@ -1295,6 +1297,7 @@
                 "critical",
                 "offline",
                 "waiting",
+                "unchecked",
                 "monitoring_off"
               ]
             },
@@ -1333,6 +1336,7 @@
                 "critical",
                 "offline",
                 "waiting",
+                "unchecked",
                 "monitoring_off"
               ]
             },
@@ -1715,6 +1719,7 @@
               "critical",
               "offline",
               "waiting",
+              "unchecked",
               "monitoring_off"
             ],
             "title": "Health",
@@ -2656,6 +2661,7 @@
               "critical",
               "offline",
               "waiting",
+              "unchecked",
               "monitoring_off"
             ],
             "title": "Health",
@@ -2864,6 +2870,7 @@
               "critical",
               "offline",
               "waiting",
+              "unchecked",
               "monitoring_off"
             ],
             "title": "Health",
@@ -3463,6 +3470,10 @@
             "title": "Attention",
             "type": "array"
           },
+          "checks_delayed": {
+            "title": "Checks Delayed",
+            "type": "boolean"
+          },
           "computers": {
             "title": "Computers",
             "type": "integer"
@@ -3550,6 +3561,7 @@
         "required": [
           "generated_at",
           "monitoring_enabled",
+          "checks_delayed",
           "computers",
           "reporting",
           "cpu_percent",
@@ -4445,6 +4457,7 @@
               "critical",
               "offline",
               "waiting",
+              "unchecked",
               "monitoring_off"
             ],
             "title": "Health",
@@ -7270,6 +7283,7 @@
                     "critical",
                     "offline",
                     "waiting",
+                    "unchecked",
                     "monitoring_off"
                   ],
                   "type": "string"
@@ -9569,6 +9583,7 @@
                     "critical",
                     "offline",
                     "waiting",
+                    "unchecked",
                     "monitoring_off"
                   ],
                   "type": "string"

@@ -44,8 +44,12 @@ Reader = Annotated[
     OrgAccess, Depends(RequireOrg(Permission.COMPUTERS_READ, any_lab=True), scope="function")
 ]
 
+# Whether both checks ran recently. Without them, "no findings" says nothing.
+CHECKED = """COALESCE(o.health_checked_at > now() - interval '5 minutes'
+    AND o.alerts_checked_at > now() - interval '5 minutes', false)"""
+
 # Health is worked out when read, so it can never be out of date.
-COMPUTERS = """
+COMPUTERS = f"""
     SELECT c.id, c.lab_id, l.name AS lab_name, c.hostname, c.display_name, c.os_family,
         c.os_version, c.agent_version, c.last_seen_at, c.boot_time, c.created_at,
         c.executor_version, c.executor_seen_at,
@@ -57,8 +61,11 @@ COMPUTERS = """
                 CASE WHEN p.resumed > GREATEST(c.last_seen_at, now() - interval '7 minutes')
                     THEN 'waiting' ELSE 'offline' END
             WHEN f.worst IS NOT NULL THEN f.worst
-            WHEN m.ts > now() - interval '10 minutes' THEN 'healthy'
-            ELSE 'waiting'
+            WHEN m.ts IS NULL OR m.ts <= now() - interval '10 minutes' THEN 'waiting'
+            WHEN {CHECKED} THEN 'healthy'
+            -- The first check follows within a minute or two.
+            WHEN GREATEST(c.created_at, p.resumed) > now() - interval '5 minutes' THEN 'waiting'
+            ELSE 'unchecked'
         END AS health
     FROM computers c
     JOIN organizations o ON o.id = c.org_id
@@ -75,7 +82,7 @@ COMPUTERS = """
     ) m ON true
     WHERE c.status = 'active' AND (:all_labs OR c.lab_id = ANY(:lab_ids))
         AND (CAST(:only_computer AS uuid) IS NULL OR c.id = :only_computer)
-"""
+"""  # noqa: S608 - a fixed expression
 
 
 def visible(access: Access) -> dict[str, Any]:

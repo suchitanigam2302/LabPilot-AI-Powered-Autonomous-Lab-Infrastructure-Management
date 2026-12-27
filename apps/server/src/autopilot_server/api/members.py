@@ -3,10 +3,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from autopilot_server import audit, throttle
 from autopilot_server import organizations as service
-from autopilot_server.api.auth import check_new_password, create_user, limited_attempt
+from autopilot_server.api.auth import check_new_password, create_user
 from autopilot_server.api.deps import (
     Conn,
     EngineDep,
@@ -35,6 +36,7 @@ from autopilot_server.api.schemas import (
     SetRolesRequest,
 )
 from autopilot_server.authz import Permission, Role
+from autopilot_server.config import ApiSettings
 from autopilot_server.db.context import set_organization, set_user
 from autopilot_server.security import digest, hash_password
 
@@ -273,13 +275,31 @@ async def accept_invitation(
     response: Response,
     settings: SettingsDep,
     engine: EngineDep,
-    conn: Conn,
 ) -> LoginResponse:
     """Accept as the signed-in user, or create an account for a new person."""
     ip = client_ip(request)
-    attempt = await limited_attempt(
-        engine, "register", f"invitation:{ip}", ip, throttle.Limits(50, 50, 200)
-    )
+    async with engine.begin() as conn:
+        attempt = await throttle.begin_attempt(
+            conn, "register", f"invitation:{ip}", ip, throttle.Limits(50, 50)
+        )
+    async with engine.begin() as conn:
+        # Before the slow hashing, so a wrong token costs little.
+        await _open_invitation(conn, body.token)
+    password_hash = await hash_password(body.password.get_secret_value()) if body.password else None
+    async with engine.begin() as conn:
+        result = await _accept(conn, body, request, response, settings, password_hash)
+        await throttle.succeed(conn, attempt)
+    return result
+
+
+async def _accept(
+    conn: AsyncConnection,
+    body: AcceptInvitationRequest,
+    request: Request,
+    response: Response,
+    settings: ApiSettings,
+    password_hash: str | None,
+) -> LoginResponse:
     invitation_id, org_id, _ = await _open_invitation(conn, body.token)
     await set_organization(conn, org_id)
     # Claiming the row first means a token can only ever be used once.
@@ -312,13 +332,10 @@ async def accept_invitation(
             )
         user_id = session.user_id
     else:
-        if body.password is None or body.display_name is None:
+        if body.password is None or password_hash is None or body.display_name is None:
             raise ApiError(422, "account_details_required", "Enter your name and a password.")
-        password = body.password.get_secret_value()
-        check_new_password(password, invitation.email, body.display_name)
-        user_id = await create_user(
-            conn, invitation.email, await hash_password(password), body.display_name
-        )
+        check_new_password(body.password.get_secret_value(), invitation.email, body.display_name)
+        user_id = await create_user(conn, invitation.email, password_hash, body.display_name)
         await set_user(conn, user_id)
         await start_session(conn, request, response, settings, user_id)
 
@@ -356,5 +373,4 @@ async def accept_invitation(
         target_id=user_id,
         data={"role": invitation.role, "lab_id": invitation.lab_id},
     )
-    await throttle.succeed(engine, attempt)
     return LoginResponse(status="signed_in")

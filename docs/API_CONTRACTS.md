@@ -49,7 +49,7 @@ Errors use `application/problem+json` (RFC 9457):
 | 422 | `validation_failed`, with a list of fields; `invalid_params` for an action |
 | 426 | `agent_upgrade_required` |
 | 429 | `rate_limited`, `diagnosis_quota_exceeded`; includes `Retry-After` |
-| 503 | `temporarily_unavailable`, `ai_not_configured` |
+| 503 | `temporarily_unavailable`, `ai_not_configured`, `busy` (too many requests at once), `server_upgrade_required` (the agent is newer than the server) |
 
 ## 3. Web API: identity and administration
 
@@ -57,7 +57,7 @@ Paths below `/orgs/{org_id}` are written as `…`. The organization is always ex
 
 | Method and path | Minimum role | Purpose |
 |---|---|---|
-| `POST /api/v1/auth/login` | – | Start a session; throttled by account and IP |
+| `POST /api/v1/auth/login` | – | Start a session; throttled by account, IP and browser ([limits](ARCHITECTURE.md#82-roles)) |
 | `POST /api/v1/auth/logout` | signed in | Revoke the session |
 | `POST /api/v1/auth/reauthenticate` | signed in | Confirm the password before a sensitive change |
 | `POST /api/v1/auth/register` | – | Create an account; closed unless `OPEN_REGISTRATION` is on |
@@ -249,7 +249,7 @@ Every request except `enroll` needs two headers:
 
 | Method and path | Success | Limits |
 |---|---|---|
-| `POST /agent/v1/enroll` | `201` | 300 failures per 15 minutes per IP |
+| `POST /agent/v1/enroll` | `201` | 300 failures per 15 minutes per IP, then one attempt every 2 seconds |
 | `POST /agent/v1/heartbeat` | `200` | – |
 | `POST /agent/v1/metrics` | `202` | 60 samples |
 | `POST /agent/v1/snapshot` | `202` | – |
@@ -300,6 +300,10 @@ Enrolling a fingerprint that is already active in the organization returns `409 
 `command` is usually null. It is offered again until the computer accepts it or it expires, and the computer ignores repeats.
 
 The settings are small, so each reply carries all of them and there is no separate config route.
+
+**Refusals.** Only `403 monitoring_disabled` makes the agent delete its stored readings. After any other refusal it stops measuring, keeps what it has for up to 24 hours, and asks again every 5 minutes. After a `5xx` or `429` it continues to measure and tries again later.
+
+**Versions.** The server accepts the current `protocol_version` and the one before it. Older agents get `426 agent_upgrade_required`.
 
 When `monitoring_enabled` is `false`, the agent stops collecting, deletes its buffer, and then sends only its versions every 5 minutes. The server does not record presence.
 

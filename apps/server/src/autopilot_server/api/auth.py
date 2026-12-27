@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from autopilot_server import audit, throttle
 from autopilot_server.api.deps import (
+    BriefSession,
     Conn,
     CurrentSession,
     EngineDep,
@@ -40,6 +41,7 @@ from autopilot_server.api.schemas import (
 from autopilot_server.authz import Role
 from autopilot_server.db.context import set_organization, set_user
 from autopilot_server.security import (
+    BrowserMark,
     SecretBox,
     csrf_token,
     hash_password,
@@ -53,6 +55,8 @@ from autopilot_server.security import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["authentication"])
+# How long a browser keeps its own limit for failed sign-ins.
+BROWSER_DAYS = 180
 
 
 async def create_user(
@@ -102,34 +106,21 @@ async def audit_for_user(
         )
 
 
-async def limited_attempt(
-    engine: AsyncEngine, kind: str, subject: str, ip: str, limits: throttle.Limits
-) -> UUID:
-    attempt = await throttle.begin_attempt(engine, kind, subject, ip, limits)
-    if attempt is None:
-        raise ApiError(
-            429,
-            "rate_limited",
-            "Too many attempts. Wait a few minutes and try again.",
-            {"Retry-After": str(limits.minutes * 60)},
-        )
-    return attempt
-
-
 async def check_password(
     engine: AsyncEngine, request: Request, session: Session, given: str
 ) -> None:
-    """Confirm the signed-in user's password, with the same limits as signing in."""
-    attempt = await limited_attempt(
-        engine, "password", session.email, client_ip(request), throttle.PASSWORD
-    )
-    async with engine.connect() as conn:
+    """Confirm the signed-in user's password. The caller must not hold a connection."""
+    async with engine.begin() as conn:
+        attempt = await throttle.begin_attempt(
+            conn, "reauth", session.email, client_ip(request), throttle.REAUTH
+        )
         stored = await conn.scalar(
             text("SELECT password_hash FROM users WHERE id = :id"), {"id": session.user_id}
         )
     if not await verify_password(stored, given):
         raise ApiError(403, "wrong_password", "That password is not correct.")
-    await throttle.succeed(engine, attempt)
+    async with engine.begin() as conn:
+        await throttle.succeed(conn, attempt)
 
 
 @router.post("/auth/register", status_code=201, dependencies=[Public])
@@ -143,13 +134,14 @@ async def register(
     if not settings.open_registration:
         raise ApiError(403, "registration_closed", "Ask your administrator for an invitation.")
     per_ip = settings.registrations_per_hour_per_ip
-    await limited_attempt(
-        engine,
-        "register",
-        client_ip(request),
-        client_ip(request),
-        throttle.Limits(per_ip, per_ip, per_ip, minutes=60),
-    )
+    async with engine.begin() as conn:
+        await throttle.begin_attempt(
+            conn,
+            "register",
+            client_ip(request),
+            client_ip(request),
+            throttle.Limits(per_ip, per_ip, minutes=60),
+        )
     password = body.password.get_secret_value()
     check_new_password(password, body.email, body.display_name)
     password_hash = await hash_password(password)
@@ -167,10 +159,16 @@ async def login(
     settings: SettingsDep,
     engine: EngineDep,
 ) -> LoginResponse:
-    attempt = await limited_attempt(
-        engine, "password", body.email, client_ip(request), throttle.PASSWORD
-    )
-    async with engine.connect() as conn:
+    marks: BrowserMark = request.app.state.browser_mark
+    browser = marks.browser(request.cookies.get(settings.browser_cookie, ""), body.email)
+    async with engine.begin() as conn:
+        attempt = await throttle.begin_attempt(
+            conn,
+            "device" if browser else "password",
+            browser or body.email,
+            client_ip(request),
+            throttle.DEVICE if browser else throttle.PASSWORD,
+        )
         user = (
             await conn.execute(
                 text(
@@ -188,10 +186,9 @@ async def login(
     correct = await verify_password(user.password_hash if user else None, password)
     if user is None or not correct or user.status != "active":
         raise ApiError(401, "invalid_credentials", "The email or password is not correct.")
-    await throttle.succeed(engine, attempt)
-
     new_hash = await hash_password(password) if needs_rehash(user.password_hash) else None
     async with engine.begin() as conn:
+        await throttle.succeed(conn, attempt)
         if new_hash:
             await conn.execute(
                 text("UPDATE users SET password_hash = :hash WHERE id = :id"),
@@ -200,6 +197,15 @@ async def login(
         await start_session(conn, request, response, settings, user.id, mfa_pending=user.mfa)
         if not user.mfa:
             await audit_for_user(conn, request, user.id, "user.signed_in", mfa=False)
+    response.set_cookie(
+        settings.browser_cookie,
+        marks.issue(body.email, browser),
+        max_age=BROWSER_DAYS * 86400,
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+        path="/",
+    )
     return LoginResponse(status="mfa_required" if user.mfa else "signed_in")
 
 
@@ -239,6 +245,16 @@ async def use_totp(conn: AsyncConnection, secret: str, user_id: UUID, code: str)
     return used is not None
 
 
+async def begin_code_attempt(conn: AsyncConnection, request: Request, session: Session) -> UUID:
+    """Call before any other change, because this commits."""
+    attempt = await throttle.begin_attempt(
+        conn, "mfa", str(session.user_id), client_ip(request), throttle.MFA
+    )
+    await conn.commit()
+    await set_user(conn, session.user_id)
+    return attempt
+
+
 def wrong_code() -> ApiError:
     return ApiError(403, "wrong_code", "That code is not correct, or was already used.")
 
@@ -249,18 +265,15 @@ async def verify_mfa(
     request: Request,
     response: Response,
     settings: SettingsDep,
-    engine: EngineDep,
     box: SecretBoxDep,
     session: PendingSession,
     conn: Conn,
 ) -> LoginResponse:
     """Finish signing in with an authentication code or a recovery code."""
-    attempt = await limited_attempt(
-        engine, "mfa", str(session.user_id), client_ip(request), throttle.MFA
-    )
+    attempt = await begin_code_attempt(conn, request, session)
     if not await use_second_factor(conn, box, session.user_id, body):
         raise wrong_code()
-    await throttle.succeed(engine, attempt)
+    await throttle.succeed(conn, attempt)
     await conn.execute(
         text("UPDATE sessions SET revoked_at = now() WHERE id = :id"), {"id": session.id}
     )
@@ -290,12 +303,14 @@ async def logout(
 
 @router.post("/auth/reauthenticate", status_code=204)
 async def reauthenticate(
-    body: PasswordRequest, request: Request, engine: EngineDep, session: CurrentSession, conn: Conn
+    body: PasswordRequest, request: Request, engine: EngineDep, session: BriefSession
 ) -> None:
     await check_password(engine, request, session, body.password.get_secret_value())
-    await conn.execute(
-        text("UPDATE sessions SET reauthenticated_at = now() WHERE id = :id"), {"id": session.id}
-    )
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE sessions SET reauthenticated_at = now() WHERE id = :id"),
+            {"id": session.id},
+        )
 
 
 async def revoke_other_sessions(conn: AsyncConnection, session: Session) -> None:
@@ -310,22 +325,21 @@ async def revoke_other_sessions(conn: AsyncConnection, session: Session) -> None
 
 @router.put("/me/password", status_code=204)
 async def change_password(
-    body: ChangePasswordRequest,
-    request: Request,
-    engine: EngineDep,
-    session: CurrentSession,
-    conn: Conn,
+    body: ChangePasswordRequest, request: Request, engine: EngineDep, session: BriefSession
 ) -> None:
     """Change the password and sign out everywhere else."""
     await check_password(engine, request, session, body.current_password.get_secret_value())
     password = body.new_password.get_secret_value()
     check_new_password(password, session.email, session.display_name)
-    await conn.execute(
-        text("UPDATE users SET password_hash = :hash, updated_at = now() WHERE id = :id"),
-        {"hash": await hash_password(password), "id": session.user_id},
-    )
-    await revoke_other_sessions(conn, session)
-    await audit_for_user(conn, request, session.user_id, "user.password_changed")
+    new_hash = await hash_password(password)
+    async with engine.begin() as conn:
+        await set_user(conn, session.user_id)
+        await conn.execute(
+            text("UPDATE users SET password_hash = :hash, updated_at = now() WHERE id = :id"),
+            {"hash": new_hash, "id": session.user_id},
+        )
+        await revoke_other_sessions(conn, session)
+        await audit_for_user(conn, request, session.user_id, "user.password_changed")
 
 
 # --- Two-step verification ---
@@ -368,13 +382,10 @@ async def enable_mfa(
     request: Request,
     session: CurrentSession,
     conn: Conn,
-    engine: EngineDep,
     box: SecretBoxDep,
 ) -> RecoveryCodesResponse:
     session.require_recent_authentication()
-    attempt = await limited_attempt(
-        engine, "mfa", str(session.user_id), client_ip(request), throttle.MFA
-    )
+    attempt = await begin_code_attempt(conn, request, session)
     sealed = await conn.scalar(
         text(
             "SELECT secret_encrypted FROM user_mfa "
@@ -386,7 +397,7 @@ async def enable_mfa(
         raise ApiError(409, "invalid_state", "Start the setup first.")
     if not await use_totp(conn, box.open(sealed, session.user_id), session.user_id, body.code):
         raise wrong_code()
-    await throttle.succeed(engine, attempt)
+    await throttle.succeed(conn, attempt)
     await conn.execute(
         text("UPDATE user_mfa SET enabled_at = now() WHERE user_id = :u"), {"u": session.user_id}
     )

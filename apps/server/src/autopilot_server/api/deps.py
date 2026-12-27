@@ -51,8 +51,11 @@ SecretBoxDep = Annotated[SecretBox, Depends(get_secret_box)]
 
 
 async def transaction(engine: EngineDep) -> AsyncIterator[AsyncConnection]:
-    async with engine.begin() as conn:
+    # A request may commit early, for a record that must survive a refusal. So it never
+    # needs a second connection, which could be one that another waiting request holds.
+    async with engine.connect() as conn:
         yield conn
+        await conn.commit()
 
 
 # "function" scope commits before the response is sent, so a client is never told
@@ -61,6 +64,7 @@ Conn = Annotated[AsyncConnection, Depends(transaction, scope="function")]
 
 
 def client_ip(request: Request) -> str:
+    # Behind a proxy, main.py has already replaced this with the forwarded address.
     return request.client.host if request.client else "unknown"
 
 
@@ -156,7 +160,17 @@ async def pending_session(request: Request, settings: SettingsDep, conn: Conn) -
     return await load_session(request, settings, conn, "mfa_pending")
 
 
+async def brief_session(request: Request, settings: SettingsDep, engine: EngineDep) -> Session:
+    """Like current_session, for routes that check a password.
+
+    Hashing is slow on purpose, so these routes must not hold a connection meanwhile.
+    """
+    async with engine.begin() as conn:
+        return await load_session(request, settings, conn, "active")
+
+
 CurrentSession = Annotated[Session, Depends(current_session, scope="function")]
+BriefSession = Annotated[Session, Depends(brief_session, scope="function")]
 PendingSession = Annotated[Session, Depends(pending_session, scope="function")]
 
 
@@ -310,7 +324,7 @@ class RequireOrg:
         self.any_lab = any_lab
 
     async def __call__(
-        self, org_id: UUID, request: Request, session: CurrentSession, conn: Conn, engine: EngineDep
+        self, org_id: UUID, request: Request, session: CurrentSession, conn: Conn
     ) -> OrgAccess:
         org_role, lab_roles = await load_roles(conn, org_id, session.user_id)
 
@@ -344,23 +358,18 @@ class RequireOrg:
             client_ip(request),
         )
         if support:
-            await self._record_support_use(engine, org_id, actor, request)
-
-        granted = allows(role if self.any_lab else org_role, self.permission)
-        if not granted:
-            raise permission_denied()
-        return OrgAccess(conn, org_id, session.user_id, actor, org_role, lab_roles, session)
-
-    @staticmethod
-    async def _record_support_use(
-        engine: AsyncEngine, org_id: UUID, actor: audit.Actor, request: Request
-    ) -> None:
-        # A separate transaction, so even refused or failed requests stay on record.
-        async with engine.begin() as conn:
-            await set_organization(conn, org_id)
             await audit.record(
                 conn,
                 actor,
                 "support.request",
                 data={"method": request.method, "path": request.url.path},
             )
+            # Now, so even refused or failed requests stay on record.
+            await conn.commit()
+            await set_user(conn, session.user_id)
+            await set_organization(conn, org_id)
+
+        granted = allows(role if self.any_lab else org_role, self.permission)
+        if not granted:
+            raise permission_denied()
+        return OrgAccess(conn, org_id, session.user_id, actor, org_role, lab_roles, session)

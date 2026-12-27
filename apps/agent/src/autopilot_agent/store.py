@@ -1,14 +1,19 @@
 """Files the agent keeps: its credential, and samples waiting to be sent."""
 
 import json
+import logging
 import os
 import sqlite3
 import sys
 import time
+from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 from autopilot_contracts import MAX_SAMPLE_AGE_HOURS, Sample
 from pydantic import BaseModel
+
+log = logging.getLogger("autopilot_agent")
 
 MAX_BUFFERED = MAX_SAMPLE_AGE_HOURS * 60
 
@@ -66,71 +71,177 @@ class Settings(BaseModel):
 
 
 class Buffer:
-    """Samples stay here until the server confirms them."""
+    """Samples stay here until the server confirms them.
+
+    Memory holds the working copy and the file only a backup of it. So a full or
+    broken drive, which the agent must be able to report, never stops the agent.
+    """
 
     def __init__(self, folder: Path) -> None:
-        path = folder / "buffer.sqlite3"
+        self._path = folder / "buffer.sqlite3"
+        self._db: sqlite3.Connection | None = None
+        # Whether the file has everything that memory has.
+        self._saved = True
+        self._samples: dict[str, str] = {}
+        self._settings: Settings | None = None
+        self._reported: dict[str, int] = {}
+        # The file is read once. Later, memory is right and the file may be out of date.
+        self._loaded = False
         try:
-            self._db = self._open(path)
-        except sqlite3.DatabaseError:
-            # Damaged, for example by a power cut. Losing it beats never starting.
-            path.unlink()
-            self._db = self._open(path)
+            self._connect()
+        except (sqlite3.Error, OSError) as error:
+            self._keep_in_memory(error)
 
-    @staticmethod
-    def _open(path: Path) -> sqlite3.Connection:
-        db = sqlite3.connect(path, isolation_level=None)
+    def _connect(self) -> sqlite3.Connection:
+        if self._db:
+            return self._db
+        try:
+            db = self._open()
+        except sqlite3.OperationalError:
+            raise  # For example a full drive. The file itself may be fine.
+        except (sqlite3.DatabaseError, ValueError):
+            # Damaged, for example by a power cut. Losing it beats never starting.
+            self._delete_file()
+            db = self._open()
+        self._db = db
+        return db
+
+    def _open(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self._path, isolation_level=None)
         try:
             db.execute("PRAGMA secure_delete = ON")
             db.execute("CREATE TABLE IF NOT EXISTS samples (ts TEXT PRIMARY KEY, body TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, body TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS reported (event TEXT PRIMARY KEY, at INTEGER)")
-        except sqlite3.DatabaseError:
+            samples = dict(db.execute("SELECT ts, body FROM samples"))
+            settings = db.execute("SELECT body FROM settings WHERE id = 1").fetchone()
+            reported = dict(db.execute("SELECT event, at FROM reported"))
+            stored = Settings.model_validate_json(settings[0]) if settings else None
+        except (sqlite3.Error, ValueError):
             db.close()
             raise
+        if not self._loaded:
+            self._samples = samples | self._samples
+            self._settings = self._settings or stored
+            self._reported = reported | self._reported
+            self._loaded = True
         return db
 
+    def _delete_file(self) -> None:
+        if self._db:
+            self._db.close()
+            self._db = None
+        for name in (self._path, self._path.with_name(self._path.name + "-journal")):
+            name.unlink(missing_ok=True)
+
+    def _keep_in_memory(self, error: Exception) -> None:
+        if self._saved:
+            log.warning("cannot save readings, keeping them in memory: %s", error)
+        self._saved = False
+
+    def _save(self, sql: str, rows: list[tuple[object, ...]]) -> None:
+        """Apply a change to the file too, or bring the whole file up to date."""
+        try:
+            if self._saved and self._db:
+                self._write(self._db, [(sql, rows)])
+                return
+            db = self._connect()
+            settings = [(self._settings.model_dump_json(),)] if self._settings else []
+            self._write(
+                db,
+                [
+                    ("DELETE FROM samples", [()]),
+                    ("DELETE FROM settings", [()]),
+                    ("DELETE FROM reported", [()]),
+                    ("INSERT INTO samples VALUES (?, ?)", list(self._samples.items())),
+                    ("INSERT INTO settings VALUES (1, ?)", settings),
+                    ("INSERT INTO reported VALUES (?, ?)", list(self._reported.items())),
+                ],
+            )
+            self._saved = True
+            log.info("readings are saved again")
+        except (sqlite3.Error, OSError) as error:
+            self._keep_in_memory(error)
+            if isinstance(error, sqlite3.DatabaseError) and not isinstance(
+                error, sqlite3.OperationalError
+            ):
+                self._try_to_delete_file()  # Damaged. The next change writes a new one.
+
+    @staticmethod
+    def _write(
+        db: sqlite3.Connection, changes: Sequence[tuple[str, Sequence[tuple[object, ...]]]]
+    ) -> None:
+        try:
+            db.execute("BEGIN")
+            for sql, rows in changes:
+                db.executemany(sql, rows)
+            db.execute("COMMIT")
+        except sqlite3.Error:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+
+    def _try_to_delete_file(self) -> None:
+        try:
+            self._delete_file()
+        except OSError as error:
+            log.error("cannot delete saved readings: %s", type(error).__name__)
+
     def add(self, sample: Sample) -> None:
-        self._db.execute(
-            "INSERT OR IGNORE INTO samples VALUES (?, ?)",
-            (sample.ts.isoformat(), sample.model_dump_json()),
-        )
-        self._db.execute(
-            "DELETE FROM samples WHERE ts NOT IN (SELECT ts FROM samples ORDER BY ts DESC LIMIT ?)",
-            (MAX_BUFFERED,),
-        )
+        key, body = sample.ts.isoformat(), sample.model_dump_json()
+        if key in self._samples:
+            return
+        self._samples[key] = body
+        self._save("INSERT INTO samples VALUES (?, ?)", [(key, body)])
+        self.remove(sorted(self._samples)[:-MAX_BUFFERED])
 
     def oldest(self, limit: int) -> list[tuple[str, dict[str, object]]]:
-        rows = self._db.execute("SELECT ts, body FROM samples ORDER BY ts LIMIT ?", (limit,))
-        return [(ts, json.loads(body)) for ts, body in rows]
+        return [(ts, json.loads(self._samples[ts])) for ts in sorted(self._samples)[:limit]]
 
     def remove(self, keys: list[str]) -> None:
-        self._db.executemany("DELETE FROM samples WHERE ts = ?", [(key,) for key in keys])
+        if not keys:
+            return
+        for key in keys:
+            self._samples.pop(key, None)
+        self._save("DELETE FROM samples WHERE ts = ?", [(key,) for key in keys])
+
+    def forget_before(self, moment: datetime) -> None:
+        self.remove([ts for ts in self._samples if datetime.fromisoformat(ts) < moment])
 
     def clear(self) -> None:
-        self._db.execute("DELETE FROM samples")
+        """Delete every reading. If the file cannot be changed, delete the file."""
+        self._samples.clear()
+        self._loaded = True
+        if self._saved:
+            self._save("DELETE FROM samples", [()])
+        if not self._saved:
+            # Needs no free space. Losing the settings is safe: they start as "off".
+            self._try_to_delete_file()
 
     def __len__(self) -> int:
-        count: int = self._db.execute("SELECT count(*) FROM samples").fetchone()[0]
-        return count
+        return len(self._samples)
 
     def load_settings(self) -> Settings:
-        row = self._db.execute("SELECT body FROM settings WHERE id = 1").fetchone()
-        return Settings.model_validate_json(row[0]) if row else Settings()
+        return self._settings or Settings()
 
     def save_settings(self, settings: Settings) -> None:
-        self._db.execute(
-            "INSERT OR REPLACE INTO settings VALUES (1, ?)", (settings.model_dump_json(),)
-        )
+        self._settings = settings
+        self._save("INSERT OR REPLACE INTO settings VALUES (1, ?)", [(settings.model_dump_json(),)])
 
     def was_reported(self, event: str) -> bool:
-        found = self._db.execute("SELECT 1 FROM reported WHERE event = ?", (event,))
-        return found.fetchone() is not None
+        return event in self._reported
 
     def mark_reported(self, event: str) -> None:
         now = int(time.time())
-        self._db.execute("INSERT OR REPLACE INTO reported VALUES (?, ?)", (event, now))
-        self._db.execute("DELETE FROM reported WHERE at < ?", (now - 30 * 86400,))
+        self._reported[event] = now
+        self._save("INSERT OR REPLACE INTO reported VALUES (?, ?)", [(event, now)])
+        old = [name for name, at in self._reported.items() if at < now - 30 * 86400]
+        if old:
+            for name in old:
+                del self._reported[name]
+            self._save("DELETE FROM reported WHERE event = ?", [(name,) for name in old])
 
     def close(self) -> None:
-        self._db.close()
+        if self._db:
+            self._db.close()
+            self._db = None

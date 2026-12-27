@@ -17,6 +17,7 @@ const computer = {
 const dashboard = {
   generated_at: '2026-12-26T09:00:00Z',
   monitoring_enabled: true,
+  checks_delayed: false,
   computers: 4,
   reporting: 1,
   cpu_percent: 12,
@@ -98,6 +99,14 @@ test('the dashboard shows what the server counted, and says when a reading is mi
   expect(screen.getAllByText('No data').length).toBeGreaterThan(0)
   expect(screen.getByRole('link', { name: 'PC-01' }).getAttribute('href')).toBe('/orgs/o1/computers/c1')
   expect(screen.getByRole('link', { name: /^Maintenance 1 waiting for you/ })).toBeDefined()
+})
+
+test('delayed checks are never shown as good news', async () => {
+  answers['/dashboard'] = { body: { ...dashboard, checks_delayed: true, attention: [] } }
+  open('dashboard')
+  expect(await screen.findByText(/The automatic checks are delayed/)).toBeDefined()
+  expect(screen.getByText('No known problems.')).toBeDefined()
+  expect(screen.queryByText('No computer has a problem.')).toBeNull()
 })
 
 test('a new organization sees the first steps instead of empty tables', async () => {

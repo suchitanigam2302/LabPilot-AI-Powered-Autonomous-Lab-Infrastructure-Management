@@ -42,6 +42,7 @@ from autopilot_contracts.ai import (
 from autopilot_process_catalog import CATALOG as PROCESSES
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import RowMapping, text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from autopilot_server import actions, audit
 from autopilot_server.api.agent import RequestLimiter, slow_down
@@ -52,7 +53,7 @@ from autopilot_server.api.computers import (
     load_detail,
     visible,
 )
-from autopilot_server.api.deps import Access, Conn, EngineDep, client_ip, load_roles
+from autopilot_server.api.deps import Access, Conn, client_ip, load_roles
 from autopilot_server.api.errors import ApiError, not_found, permission_denied
 from autopilot_server.api.internal import active_session, invalid_token
 from autopilot_server.api.maintenance import REQUESTS, available
@@ -94,7 +95,7 @@ class AiClient:
     def __init__(self, scope: Scope) -> None:
         self.scope = scope
 
-    async def __call__(self, request: Request, conn: Conn, engine: EngineDep) -> AiAccess:
+    async def __call__(self, request: Request, conn: Conn) -> AiAccess:
         scheme, _, raw = request.headers.get("authorization", "").partition(" ")
         signer: TokenSigner = request.app.state.token_signer
         try:
@@ -144,7 +145,9 @@ class AiClient:
 
         role = highest(org_role, *lab_roles.values())
         actor = audit.Actor("ai", token.user_id, role, request.state.request_id, client_ip(request))
-        await self._record(engine, token.org_id, token.session_id, actor, request)
+        await self._record(conn, token.session_id, actor, request)
+        await set_user(conn, token.user_id)
+        await set_organization(conn, token.org_id)
         return AiAccess(
             conn,
             token.org_id,
@@ -158,23 +161,21 @@ class AiClient:
 
     @staticmethod
     async def _record(
-        engine: EngineDep, org_id: UUID, session_id: UUID, actor: audit.Actor, request: Request
+        conn: AsyncConnection, session_id: UUID, actor: audit.Actor, request: Request
     ) -> None:
-        # A separate transaction: failed calls stay on record, and nobody waits for a slow read.
-        async with engine.begin() as conn:
-            await set_organization(conn, org_id)
-            await conn.execute(
-                text("UPDATE mcp_sessions SET last_used_at = now() WHERE id = :id"),
-                {"id": session_id},
-            )
-            await audit.record(
-                conn,
-                actor,
-                "mcp.request",
-                target_type="mcp_session",
-                target_id=session_id,
-                data={"method": request.method, "path": request.url.path},
-            )
+        await conn.execute(
+            text("UPDATE mcp_sessions SET last_used_at = now() WHERE id = :id"), {"id": session_id}
+        )
+        await audit.record(
+            conn,
+            actor,
+            "mcp.request",
+            target_type="mcp_session",
+            target_id=session_id,
+            data={"method": request.method, "path": request.url.path},
+        )
+        # Now: failed calls stay on record, and nobody waits for a slow read.
+        await conn.commit()
 
 
 ComputersRead = Annotated[AiAccess, Depends(AiClient("computers:read"), scope="function")]

@@ -137,6 +137,9 @@ async def evaluate_alerts(conn: AsyncConnection, org_id: UUID) -> None:
     settings = await hold_settings(conn, org_id)
     if settings is None or not settings.monitoring_enabled:
         return
+    await conn.execute(
+        text("UPDATE organizations SET alerts_checked_at = now() WHERE id = :org"), {"org": org_id}
+    )
     now: datetime = (await conn.execute(text("SELECT now()"))).scalar_one()
     resumed: datetime | None = await conn.scalar(
         text("SELECT max(ended_at) FROM monitoring_pauses")

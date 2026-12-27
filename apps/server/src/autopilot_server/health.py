@@ -107,6 +107,7 @@ SUMMARIES: Mapping[Health, str] = {
     "warning": "Something needs attention.",
     "critical": "This computer needs attention soon.",
     "offline": "The computer is offline, so its current condition is unknown.",
+    "unchecked": "The automatic checks are delayed, so new problems may be missing.",
     "waiting": "There is not enough recent data to judge this computer.",
     "monitoring_off": "Monitoring is off for this organization.",
 }
@@ -212,6 +213,9 @@ async def evaluate_organization(conn: AsyncConnection, org_id: UUID) -> None:
     settings = await hold_settings(conn, org_id)
     if settings is None or not settings.monitoring_enabled:
         return
+    await conn.execute(
+        text("UPDATE organizations SET health_checked_at = now() WHERE id = :org"), {"org": org_id}
+    )
     findings: dict[UUID, dict[str, Any]] = {}
     for row in await conn.execute(
         text(
