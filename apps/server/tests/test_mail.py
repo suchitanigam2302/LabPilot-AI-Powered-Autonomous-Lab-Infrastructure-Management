@@ -35,6 +35,8 @@ class Post:
     def settings(self, **changes: Any) -> WorkerSettings:
         values = {
             "app_env": "test",
+            # CI sets another one, which production refuses.
+            "ai_provider": "none",
             "database_url": PostgresDsn(self.world.database_url("app_worker")),
             "mail_from": FROM,
             "smtp_host": "mail.example",
