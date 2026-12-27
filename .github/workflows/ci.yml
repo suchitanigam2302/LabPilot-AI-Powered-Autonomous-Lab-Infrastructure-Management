@@ -36,6 +36,36 @@ jobs:
       - run: uv run pytest -m "not db"
       - run: uv run autopilot-agent check
 
+  installers:
+    name: Installer (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env: { BUILD: uv run --no-project --python 3.12 python apps/agent/packaging/build.py }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: 0.11.26 }
+      - if: runner.os == 'Windows'
+        run: dotnet tool install --global wix --version 5.0.2
+      - shell: bash
+        run: $BUILD --version 0.1.0 && $BUILD --version 0.1.1
+      # The runner is deleted afterwards, so the real packages can be installed.
+      - if: runner.os == 'Linux'
+        run: >-
+          sudo sh apps/agent/packaging/tests/linux.sh
+          "$PWD/dist/installers/autopilot-agent_0.1.0_amd64.deb"
+          "$PWD/dist/installers/autopilot-agent_0.1.1_amd64.deb"
+      - if: runner.os == 'Windows'
+        run: >-
+          apps/agent/packaging/tests/windows.ps1
+          "$PWD/dist/installers/autopilot-agent-0.1.0-x64.msi"
+          "$PWD/dist/installers/autopilot-agent-0.1.1-x64.msi"
+
   web:
     name: Web
     runs-on: ubuntu-latest

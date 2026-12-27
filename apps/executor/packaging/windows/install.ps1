@@ -25,7 +25,7 @@ $identity = New-Object Security.Principal.WindowsPrincipal([Security.Principal.W
 if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run this in PowerShell as an administrator.'
 }
-$agentData = "$env:ProgramData\AILabAutopilot"
+$agentData = "$env:ProgramFiles\AILabAutopilot\data"
 if (-not (Test-Path "$agentData\identity.json")) { throw 'Install and enroll the monitoring agent first.' }
 if (-not (Test-Path $Python)) { throw "Python was not found at $Python. Use -Python to give its path." }
 if ($Python.StartsWith("$env:SystemDrive\Users\", 'OrdinalIgnoreCase')) {

@@ -47,11 +47,30 @@ uv run autopilot-agent --data-dir ../agent-data run
 
 The first readings appear within about two minutes.
 
-**Install it as a service.** Run `sh apps/agent/packaging/build.sh`, copy `dist/agent` to the computer, then run `install.sh` (Linux with systemd) or `install.ps1` (Windows) as an administrator. Both need Python 3.12.4 or later, and Windows needs it installed for all users.
+**Install it.** Each package contains its own Python and needs no internet access, only your server. Build the one for your system; it appears in `dist/installers`:
 
-> **Do not install it on real lab computers yet.** It is not code-signed (decision S5), students must first be told about monitoring (decision S7), and the Windows installer has not had a full test. To try it on one spare computer, follow the [Windows trial](docs/WINDOWS_TRIAL.md).
+```sh
+uv run python apps/agent/packaging/build.py
+```
 
-If you copy disk images, enroll each computer *after* copying. With software that restores the disk at every restart, exclude the agent's data folder: `C:\ProgramData\AILabAutopilot` or `/var/lib/autopilot-agent`.
+Building on Windows also needs the .NET SDK and WiX: `dotnet tool install --global wix --version 5.0.2`.
+
+| | Windows 10 and 11, 64-bit | Ubuntu 22.04 and 24.04, 64-bit |
+|---|---|---|
+| Install | `msiexec /i autopilot-agent-0.1.0-x64.msi` | `sudo apt install ./autopilot-agent_0.1.0_amd64.deb` |
+| Connect to a lab | `& "$env:ProgramFiles\AILabAutopilot\autopilot-agent.cmd" setup --server https://lab.example.com` | `sudo autopilot-agent setup --server https://lab.example.com` |
+| Many computers | Add `/qn SERVER=https://lab.example.com TOKEN=<token>` to the first command | Set `AUTOPILOT_ENROLLMENT_TOKEN` for the second |
+| Upgrade | Install the newer package | The same |
+| Remove everything | `msiexec /x autopilot-agent-0.1.0-x64.msi` | `sudo apt purge autopilot-agent` |
+| Log | `C:\Program Files\AILabAutopilot\data\agent.log` | `journalctl -u autopilot-agent` |
+
+Run them as an administrator. The agent joins by itself as soon as it reaches the server, then deletes the token. If the token is refused, it says so in the log and waits for a new `setup`. After removing it, also retire the computer in the web app.
+
+> **Protect the token.** Every user of a college can usually read Group Policy scripts and shared folders. Use Intune or another tool that keeps the command private, or a token that is valid for a few hours and only for the number of computers you install.
+
+> **Do not install it on real lab computers yet.** It is not code-signed (decision S5), students must first be told about monitoring (decision S7), and the packages have not been tried on a real lab computer. To try it on one spare computer, follow the [Windows trial](docs/WINDOWS_TRIAL.md).
+
+If you copy disk images, install the agent in the image *without* a token, and run `setup` on each computer after copying. With software that restores the disk at every restart, exclude the agent's data folder: `C:\Program Files\AILabAutopilot\data` or `/var/lib/autopilot-agent`.
 
 ## Try maintenance
 
@@ -70,7 +89,7 @@ An action runs only after a person approves it in the web app. [All six actions]
 
 **Connect an AI client.** On the **AI access** page, turn AI clients on and create a token. Give your client the server address `http://localhost:8100/mcp` and the header `Authorization: Bearer <token>`. It must support MCP over Streamable HTTP. Readings then go to the AI provider that your client uses.
 
-**The real maintenance program** is a separate installer in `dist/executor`, created by the same `build.sh`. It needs the monitoring agent and this key:
+**The real maintenance program** is a separate installer in `dist/executor`, created by `sh apps/executor/packaging/build.sh`. It still needs Python 3.12 on the computer. It needs the monitoring agent and this key:
 
 ```sh
 docker compose exec dispatcher python -m autopilot_server.dispatcher --public-key

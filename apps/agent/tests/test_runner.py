@@ -358,8 +358,6 @@ def test_enrolling_twice_needs_permission(tmp_path: Path) -> None:
     Identity(server_url="https://x", computer_id="c", credential="s").save(folder)
     with pytest.raises(SystemExit, match="already enrolled"):
         cli.main(["--data-dir", str(folder), "enroll", "--server", "https://x.example"])
-    with pytest.raises(SystemExit, match=r"not enrolled|as root"):
-        cli.main(["--data-dir", str(tmp_path), "run"])
 
 
 @pytest.fixture

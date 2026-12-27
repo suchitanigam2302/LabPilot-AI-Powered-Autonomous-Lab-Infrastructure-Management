@@ -2,11 +2,10 @@
 Description=AI Lab Autopilot monitoring agent (read-only)
 Wants=network-online.target
 After=network-online.target
-ConditionPathExists=/var/lib/autopilot-agent/identity.json
 
 [Service]
 User=autopilot-agent
-ExecStart=/opt/autopilot-agent/bin/autopilot-agent run
+ExecStart=/opt/autopilot-agent/bin/python3.12 -I -m autopilot_agent run
 # Only root may read these, so systemd passes them on to this service alone. It never
 # sends them. The second line of each pair is used where the computer has no such file.
 LoadCredential=product_uuid:/sys/class/dmi/id/product_uuid

@@ -22,7 +22,9 @@ MAX_BUFFERED = MAX_SAMPLE_AGE_HOURS * 60
 
 def default_folder() -> Path:
     if sys.platform == "win32":
-        return Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "AILabAutopilot"
+        # Unlike ProgramData, ordinary users cannot prepare a folder here.
+        programs = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        return programs / "AILabAutopilot" / "data"
     return Path("/var/lib/autopilot-agent")
 
 
@@ -31,6 +33,22 @@ def prepare_folder(folder: Path) -> None:
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if sys.platform != "win32" and folder.stat().st_mode & 0o077:
         raise PermissionError(f"Other accounts can open {folder}. Run: chmod 700 {folder}")
+
+
+def write_private(path: Path, content: str) -> None:
+    """Replace a file in one step. Only its folder's owner can read it."""
+    temporary = path.with_suffix(".tmp")
+    temporary.unlink(missing_ok=True)
+    handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        if sys.platform != "win32" and os.geteuid() == 0:
+            # Written by an administrator for the agent, which has its own account.
+            owner = path.parent.stat()
+            os.fchown(file.fileno(), owner.st_uid, owner.st_gid)
+        file.write(content)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, path)
 
 
 class Identity(BaseModel):
@@ -48,14 +66,7 @@ class Identity(BaseModel):
         return folder / "identity.json"
 
     def save(self, folder: Path) -> None:
-        temporary = folder / "identity.tmp"
-        temporary.unlink(missing_ok=True)
-        handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(handle, "w", encoding="utf-8") as file:
-            file.write(self.model_dump_json())
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, self.path(folder))
+        write_private(self.path(folder), self.model_dump_json())
 
     @classmethod
     def load(cls, folder: Path) -> "Identity | None":

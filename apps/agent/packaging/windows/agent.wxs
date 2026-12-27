@@ -1,0 +1,62 @@
+<!-- Silent: msiexec /i autopilot-agent.msi /qn SERVER=https://lab.example.com TOKEN=ale_... -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <!-- Never change the UpgradeCode. Without it, upgrades would install a second agent. -->
+  <Package Name="AI Lab Autopilot agent" Manufacturer="AI Lab Autopilot" Version="$(var.Version)"
+           UpgradeCode="6D0B7C52-51B7-4A4E-9D5C-0E7A3C1F2B84" Scope="perMachine" InstallerVersion="500">
+    <SummaryInformation Description="Read-only monitoring agent for lab computers" />
+    <!-- If an upgrade fails, Windows puts the old version back. -->
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of the agent is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="The agent needs 64-bit Windows 10 or later." />
+
+    <Property Id="SERVER" Secure="yes" />
+    <!-- Hidden, so it does not appear in installation logs. -->
+    <Property Id="TOKEN" Secure="yes" Hidden="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="AILabAutopilot">
+        <Directory Id="PYTHON" Name="python" />
+        <Directory Id="DATA" Name="data" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <Files Directory="PYTHON" Include="$(var.Python)\**">
+        <Exclude Files="$(var.Python)\python.exe" />
+      </Files>
+      <Component Directory="INSTALLFOLDER">
+        <File Source="$(var.Here)\autopilot-agent.cmd" />
+      </Component>
+      <Component Id="Data" Directory="DATA" Guid="B1F5B0E0-0E0C-4A35-8E0A-54C1E2A7D903">
+        <CreateFolder>
+          <!-- Only SYSTEM, administrators and the agent's account (LocalService) may enter. -->
+          <PermissionEx Sddl="O:BAG:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;LS)" />
+        </CreateFolder>
+      </Component>
+      <Component Id="Service" Directory="PYTHON">
+        <File Id="Python" Source="$(var.Python)\python.exe" KeyPath="yes" />
+        <ServiceInstall Name="AILabAutopilotAgent" DisplayName="AI Lab Autopilot agent"
+                        Description="Reports processor, memory and drive use to the college. Changes nothing."
+                        Type="ownProcess" Start="auto" ErrorControl="normal"
+                        Account="NT AUTHORITY\LocalService" Arguments="-I -m autopilot_agent service">
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart" RestartServiceDelayInSeconds="60"
+                              ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Name="AILabAutopilotAgent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+    </Feature>
+
+    <!-- Run as SYSTEM. The first one only saves the address and token; the agent then joins by itself. -->
+    <CustomAction Id="SaveSetup" FileRef="Python" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes"
+                  ExeCommand="-I -B -m autopilot_agent setup --server &quot;[SERVER]&quot; --token &quot;[TOKEN]&quot;" />
+    <CustomAction Id="RemoveData" FileRef="Python" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="-I -B -m autopilot_agent remove-data" />
+    <InstallExecuteSequence>
+      <Custom Action="SaveSetup" Before="StartServices" Condition="(SERVER OR TOKEN) AND NOT REMOVE" />
+      <Custom Action="RemoveData" After="StopServices"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

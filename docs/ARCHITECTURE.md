@@ -253,12 +253,20 @@ The device credential is a random 256-bit value. The server stores only its hash
 
 **Cloned disk images.** Labs are often built from one master image. If the agent is enrolled before imaging, every clone shares an identity.
 
-- Install the agent in the image **unenrolled**, and supply the token at first boot.
+- Install the agent in the image **unenrolled**, and run `autopilot-agent setup` on each computer after copying. With a token in the image, the master would enroll itself.
 - The agent sends a hashed hardware fingerprint with **every request**. A mismatch returns `409 identity_conflict`: the copy is refused, the original keeps working, and the administrator sees a critical finding for 24 hours.
 - Windows uses the SMBIOS system ID. Linux is described below. Replacing the mainboard means enrolling again.
 - The server receives only the SHA-256 hash, never an identifier.
 
-**Identity on Linux.** The firmware's system ID and serial numbers identify the computer. Only root may read them, and the agent never runs as root. So systemd reads them at each start and passes them to this service alone (`LoadCredential`, systemd 247 or later). The installer does the same for the enrollment.
+**Installation.** One package per system, MSI and deb, holds the agent and its own Python, so nothing is downloaded on lab computers. Both can be installed, upgraded and removed silently.
+
+- The installer only saves the server's address and the token in the agent's private folder. The service enrolls the computer, so installation succeeds without a network.
+- If the server cannot be reached, it retries within 5 minutes, and after a refusal ever more slowly, up to an hour. A wrong, used or expired token is deleted.
+- On Windows the data folder is inside `Program Files`, because ordinary users could prepare a folder in `ProgramData`. Only SYSTEM, administrators and `LocalService` may open it.
+- A Windows service hears about a shutdown before the network stops (`PRESHUTDOWN`), so it can still tell the server.
+- The bundled Python gets no updates from the operating system. Each of its security releases needs a new agent version.
+
+**Identity on Linux.** The firmware's system ID and serial numbers identify the computer. Only root may read them, and the agent never runs as root. So systemd reads them at each start and passes them to this service alone (`LoadCredential`, systemd 247 or later). The service also enrolls the computer, so both see the same identifiers.
 
 | Available | Fingerprint made from | After a reinstallation | Copied disk |
 |---|---|---|---|
@@ -319,7 +327,7 @@ Payloads are in [API_CONTRACTS.md](API_CONTRACTS.md#5-agent-api).
 | | Monitor agent | Executor |
 |---|---|---|
 | Installed | Always | Only where maintenance is wanted |
-| Windows account | `LocalService`, started by a scheduled task | `LocalSystem` |
+| Windows account | `LocalService`, as a Windows service | `LocalSystem` |
 | Linux account | Dedicated unprivileged user | `root`, restricted by systemd sandboxing |
 | Network access | Outbound HTTPS | None |
 | Input | Server responses | Signed envelopes in a folder that only the agent account can write to |

@@ -92,7 +92,7 @@ Within phases, these come first because several components rely on them:
 | Off switch | Passed; a real agent stopped after 19 s |
 | No process data by default, catalog keys only when on | Passed |
 | 1,000 computers, p95 ingest under 300 ms | Passed for 90 s on a laptop: p95 41 ms. A longer run is still needed |
-| Windows installer | **Open.** Checked for syntax only, because installing needs an administrator. The Linux installer was tested with systemd |
+| Installers | **Open for Windows.** CI installs, upgrades and removes both packages on clean machines. A real lab computer is still to come |
 
 **Exit criteria**
 - The real agent runs for 72 hours on Windows 11 and Ubuntu without a memory leak, using under 1% average CPU and 100 MB of memory.

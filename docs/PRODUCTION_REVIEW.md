@@ -10,6 +10,7 @@ Reviewed on 2026-12-26 at commit `7764408`. The text describes that commit.
 - **C5:** the web app warns the college, but nothing alerts the platform team yet (SEC4).
 - **C8:** a constant attack from one address can still make it hard to sign in there with a new browser. The limit for one account (SEC7) no longer affects browsers that it used before.
 - **C9:** the maintenance program must be installed again by hand on every reinstalled computer.
+- **C10:** built, but open until the Windows package has passed on a real computer. The [MSI and deb packages](ARCHITECTURE.md) contain Python and support silent installation, upgrade and removal. The deb passed on Ubuntu 22.04 and 24.04 in containers. CI tests both on clean machines. Nothing is signed (S5), and the maintenance program still needs Python on the computer.
 - **R3:** tested with systemd on Ubuntu 22.04 and 24.04 and invented firmware data, not yet on a real Linux laptop. A computer without firmware identifiers gets a new record after a reinstallation. If it also has no built-in network card, a copy of its disk is not noticed.
 
 ## Verdict
@@ -131,7 +132,7 @@ Three things to take away:
 ### C10. Installation will not work across a real lab
 **P0 · L · Tested in part, Known in part**
 
-- **What happens:** Both installers need Python 3.12 on every computer and internet access to download packages. Ubuntu 22.04, which the plan promises to support, offers Python 3.10, so [the Linux installer stops](../apps/agent/packaging/linux/install.sh#L8). The Windows installer has never been run. There is no uninstaller, and nothing is code-signed.
+- **What happens:** Both installers need Python 3.12 on every computer and internet access to download packages. Ubuntu 22.04, which the plan promises to support, offers Python 3.10, so the Linux installer stops. The Windows installer has never been run. There is no uninstaller, and nothing is code-signed.
 - **Why it matters:** Installation is the first step of every sale and the main cost of supporting a fleet.
 - **Impact:** Technicians would have to visit each computer, and antivirus software may block the program.
 - **Do this:** Build one self-contained package per system (MSI and deb) that includes its own Python. Support silent installation with Group Policy or Intune, upgrades, removal and signing. Before building it, try the current agent on one spare Windows computer with the college's antivirus. The steps are in the [Windows trial](WINDOWS_TRIAL.md).

@@ -34,9 +34,7 @@ def setup(state: Path, agent_data: Path, keys: list[str], allow: list[str]) -> s
     """Pin this computer's identity and the dispatcher's key. Read once, never updated remotely."""
     identity = json.loads((agent_data / "identity.json").read_text(encoding="utf-8"))
     if not identity.get("org_id"):
-        raise SystemExit(
-            "Enroll the monitoring agent again first: autopilot-agent enroll --replace"
-        )
+        raise SystemExit("Enroll the monitoring agent again first: autopilot-agent setup --replace")
     config = Config(
         org_id=identity["org_id"],
         computer_id=identity["computer_id"],

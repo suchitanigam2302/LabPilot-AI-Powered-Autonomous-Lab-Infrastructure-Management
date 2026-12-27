@@ -21,8 +21,10 @@ from autopilot_process_catalog import CATALOG
 from autopilot_agent import __version__, collectors, hardware, identity
 from autopilot_agent.client import Client, Refused, Unavailable, check_url
 from autopilot_agent.exchange import Exchange
+from autopilot_agent.joining import Setup, join, prepare, remove_data
 from autopilot_agent.processes import ProcessReader
 from autopilot_agent.runner import Runner
+from autopilot_agent.service import serve
 from autopilot_agent.shutdown import finish_before_shutdown
 from autopilot_agent.store import Buffer, Identity, default_folder, prepare_folder
 
@@ -55,7 +57,32 @@ def show() -> dict[str, object]:
     }
 
 
-def enroll(folder: Path, server: str, *, replace: bool) -> str:
+def ask_for_token() -> str:
+    return os.environ.get(TOKEN_VARIABLE) or getpass.getpass("Enrollment token: ")
+
+
+def setup(folder: Path, server: str, token: str | None, *, replace: bool) -> str:
+    """Let the installed agent join a lab by itself."""
+    check_url(server)
+    if not folder.is_dir():
+        raise SystemExit("Install the agent first.")
+    # Only the Windows installer passes the token, and nobody watches it.
+    waits = token is None
+    if not prepare(folder, server, token or ask_for_token(), replace=replace):
+        return "This computer is already enrolled. Use --replace to enroll it again."
+    if replace:
+        return "Restart the agent's service to enroll this computer again."
+    pause = threading.Event()
+    for _ in range(30 if waits else 0):
+        pause.wait(1)
+        if Identity.path(folder).exists():
+            return "Enrolled."
+        if not Setup.path(folder).exists():
+            raise SystemExit("The server refused the token. See the agent's log.")
+    return "The agent will join as soon as it can reach the server. See its log."
+
+
+def enroll(folder: Path, server: str, token: str | None = None, *, replace: bool) -> str:
     server = check_url(server)
     family = identity.os_family()
     if family is None:
@@ -63,8 +90,11 @@ def enroll(folder: Path, server: str, *, replace: bool) -> str:
     prepare_folder(folder)
     if Identity.path(folder).exists() and not replace:
         raise SystemExit("This computer is already enrolled. Use --replace to enroll it again.")
+    if sys.platform != "win32" and os.geteuid() == 0:
+        # Root sees other hardware identifiers than the service, and would own the files.
+        raise SystemExit("Use this instead: autopilot-agent setup")
     # Not a command-line option, because other accounts can see those.
-    token = os.environ.get(TOKEN_VARIABLE) or getpass.getpass("Enrollment token: ")
+    token = token or ask_for_token()
     found = hardware.read() if sys.platform != "win32" else None
     fingerprint = found.fingerprint() if found else identity.fingerprint()
     if found and not found.copies_are_noticed:
@@ -100,12 +130,7 @@ def enroll(folder: Path, server: str, *, replace: bool) -> str:
     return f"Enrolled as {reply.computer_id}."
 
 
-def run(folder: Path, log_file: bool) -> None:
-    if sys.platform != "win32" and os.geteuid() == 0:
-        raise SystemExit("Do not run the agent as root. It needs no special rights.")
-    saved = Identity.load(folder)
-    if saved is None:
-        raise SystemExit("This computer is not enrolled yet. Run: autopilot-agent enroll")
+def start_log(folder: Path, log_file: bool) -> None:
     handler: logging.Handler = logging.StreamHandler()
     if log_file:
         handler = logging.handlers.RotatingFileHandler(
@@ -114,12 +139,32 @@ def run(folder: Path, log_file: bool) -> None:
     logging.basicConfig(
         level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(message)s"
     )
+
+
+def run(folder: Path, log_file: bool) -> None:
+    if sys.platform != "win32" and os.geteuid() == 0:
+        raise SystemExit("Do not run the agent as root. It needs no special rights.")
+    prepare_folder(folder)
+    start_log(folder, log_file)
     stop = threading.Event()
     for name in (signal.SIGINT, signal.SIGTERM):
         signal.signal(name, lambda *_: stop.set())
-    buffer = Buffer(folder)
     finished = threading.Event()
     finish_before_shutdown(stop, finished)
+    try:
+        work(folder, stop)
+    finally:
+        finished.set()
+
+
+def work(folder: Path, stop: threading.Event) -> None:
+    """Join a lab if necessary, then monitor until stopped."""
+    saved = join(
+        folder, stop, lambda new: enroll(folder, new.server, new.token, replace=new.replace)
+    )
+    if saved is None:
+        return
+    buffer = Buffer(folder)
     try:
         fingerprint, improved = identity.enrolled_fingerprint(saved)
 
@@ -136,7 +181,6 @@ def run(folder: Path, log_file: bool) -> None:
         Runner(client, buffer, exchange=exchange, accepted=remember).run(stop)
     finally:
         buffer.close()
-        finished.set()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -152,6 +196,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     joining.add_argument("--server", required=True, help="for example https://lab.example.com")
     joining.add_argument("--replace", action="store_true", help="replace an earlier enrollment")
+    installed = commands.add_parser(
+        "setup",
+        help=f"let the installed agent join a lab; asks for the token or reads {TOKEN_VARIABLE}",
+    )
+    installed.add_argument("--server", required=True, help="for example https://lab.example.com")
+    installed.add_argument("--replace", action="store_true", help="replace an earlier enrollment")
+    # Other accounts may see it, so people should not use it.
+    installed.add_argument("--token", help=argparse.SUPPRESS)
+    commands.add_parser("remove-data", help="delete the credential, stored readings and log")
+    if sys.platform == "win32":
+        commands.add_parser("service", help="used by Windows to start the agent")
     running = commands.add_parser("run", help="monitor this computer until stopped")
     running.add_argument("--log-file", action="store_true", help="log to a file in the data folder")
     args = parser.parse_args(argv)
@@ -166,6 +221,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "enroll":
             print(enroll(args.data_dir, args.server, replace=args.replace))
+        elif args.command == "setup":
+            print(setup(args.data_dir, args.server, args.token, replace=args.replace))
+        elif args.command == "remove-data":
+            remove_data(args.data_dir)
+        elif args.command == "service":
+            start_log(args.data_dir, log_file=True)
+            serve(lambda stop: work(args.data_dir, stop))
         else:
             run(args.data_dir, args.log_file)
     except Unavailable as error:

@@ -1,42 +1,35 @@
 # Windows trial: one spare computer
 
-Checks the monitoring agent on a real Windows computer before a better installer is built (review [C10](PRODUCTION_REVIEW.md)). Plan about three hours, most of it waiting.
+Checks the monitoring agent and its installer on a real Windows computer (review [C10](PRODUCTION_REVIEW.md)). Plan about three hours, most of it waiting.
 
-> **Not tried yet.** These steps were written from the code. The connection in part 2 and the Windows installer have never been run. If a step fails, that is a result: write it down and stop there.
+> **Not tried yet.** These steps were written from the code. The connection in part 2 has never been run, and the installer has never been on a real lab computer. If a step fails, that is a result: write it down and stop there.
 
 **Mark each step:** `[x]` passed, `[!]` failed, `[-]` skipped. Put details in [Results](#results).
 
 ## Rules
 
 - Use a spare computer with **no student data**, and tell everyone who might use it.
-- Install only the monitoring agent (`dist/agent`). Do not install the maintenance program (`dist/executor`).
+- Install only the monitoring agent. Do not install the maintenance program (`dist/executor`).
 - Leave antivirus on. If it blocks something, note the message. Do not add an exception.
-- Never photograph or share the enrollment token or the files in `C:\ProgramData\AILabAutopilot`.
+- Never photograph or share the enrollment token or the files in `C:\Program Files\AILabAutopilot\data`.
 - Finish with part 7, even if the trial fails.
 
 In this guide, **server PC** is the computer that runs LabPilot, and **trial computer** is the spare one. The example addresses are `192.168.1.10` (server PC) and `192.168.1.20` (trial computer). Replace them everywhere.
 
 ## 1. Prepare
 
-- [ ] The trial computer has 64-bit Windows 10 or 11 on an Intel or AMD processor, internet access, and an administrator account.
+- [ ] The trial computer has 64-bit Windows 10 or 11 on an Intel or AMD processor and an administrator account. It needs neither Python nor internet access.
 - [ ] Both computers are on the same private network. Guest and college Wi-Fi often stop computers from reaching each other; a home router usually works.
 - [ ] The server PC stays on and awake throughout. Its address must not change.
 - [ ] You know both addresses. Run `ipconfig` on each and read "IPv4 Address".
-- [ ] On the trial computer, install Python from the [Python 3.12.10 page](https://www.python.org/downloads/release/python-31210/) ("Windows installer (64-bit)"). Choose **Customize installation**, then **Install Python 3.12 for all users**.
-- [ ] This prints 3.12.4 or later on the trial computer:
-
-  ```powershell
-  & "$env:ProgramFiles\Python312\python.exe" --version
-  ```
-
-- [ ] On the server PC, in Git Bash in the project folder, build the package and start LabPilot:
+- [ ] On the server PC, in the project folder, build the installer and start LabPilot. Building needs the .NET SDK and WiX (see the [README](../README.md#monitor-computers)):
 
   ```sh
-  sh apps/agent/packaging/build.sh
+  uv run python apps/agent/packaging/build.py
   docker compose up -d --build --wait
   ```
 
-- [ ] Copy the folder `dist/agent` to `C:\LabPilotTrial\agent` on the trial computer, for example with a USB drive.
+- [ ] Copy `dist/installers/autopilot-agent-0.1.0-x64.msi` to `C:\LabPilotTrial` on the trial computer, for example with a USB drive.
 
 ## 2. Connect the two computers
 
@@ -130,27 +123,33 @@ LabPilot normally answers only on the server PC, and the agent accepts only HTTP
 
 **On the trial computer**, in PowerShell as an administrator:
 
-- [ ] Run the installer. `Bypass` applies only to this one command.
+- [ ] Install. Windows warns about an unknown publisher, because the package is not signed yet.
 
   ```powershell
-  powershell -ExecutionPolicy Bypass -File C:\LabPilotTrial\agent\install.ps1 -Server https://192.168.1.10:8443
+  msiexec /i C:\LabPilotTrial\autopilot-agent-0.1.0-x64.msi
+  ```
+
+- [ ] When it has finished, connect the computer to the lab:
+
+  ```powershell
+  & "$env:ProgramFiles\AILabAutopilot\autopilot-agent.cmd" setup --server https://192.168.1.10:8443
   ```
 
 - [ ] Paste the token when asked. Nothing appears while you paste. If pasting fails, try a right-click.
-- [ ] It ends with "The agent is running". Note how long it took and any antivirus or SmartScreen message.
-- [ ] The task is running, and its account is `LOCAL SERVICE`:
+- [ ] It prints "Enrolled." Note how long it took and any antivirus or SmartScreen message.
+- [ ] The service is running, and its account is `LocalService`:
 
   ```powershell
-  Get-ScheduledTask 'AI Lab Autopilot agent' | Select-Object State, @{n='Account';e={$_.Principal.UserId}}
+  Get-CimInstance Win32_Service -Filter "Name='AILabAutopilotAgent'" | Select-Object State, StartMode, StartName
   ```
 
-- [ ] The log shows "agent … started" and no repeated warnings:
+- [ ] The log shows "Enrolled as …", "agent … started" and no repeated warnings:
 
   ```powershell
-  Get-Content C:\ProgramData\AILabAutopilot\agent.log -Tail 20
+  Get-Content "$env:ProgramFiles\AILabAutopilot\data\agent.log" -Tail 20
   ```
 
-- [ ] A normal, non-administrator account cannot open `C:\ProgramData\AILabAutopilot`.
+- [ ] A normal, non-administrator account cannot open `C:\Program Files\AILabAutopilot\data`.
 
 ## 4. Check the readings
 
@@ -159,10 +158,10 @@ LabPilot normally answers only on the server PC, and the agent accepts only HTTP
 - [ ] This prints what could be sent. It contains the computer's name, but no user names, open programs, files or websites:
 
   ```powershell
-  & "$env:ProgramFiles\AILabAutopilot\Scripts\autopilot-agent.exe" show
+  & "$env:ProgramFiles\AILabAutopilot\autopilot-agent.cmd" show
   ```
 
-- [ ] After 30 minutes, note the agent's processor and memory use from Task Manager. Look for `autopilot-agent.exe` and its `python.exe`.
+- [ ] After 30 minutes, note the agent's processor and memory use from Task Manager. On the **Details** tab, look for `python.exe` with the user name LOCAL SERVICE.
 
 ## 5. Shutdown and start
 
@@ -201,22 +200,16 @@ For each row: wait until the computer is reporting, do the action, and check the
 
 ## 7. Clean up
 
-**Remove the agent.** There is no uninstaller yet. On the trial computer, in PowerShell as an administrator:
+**Remove the agent.** On the trial computer, in PowerShell as an administrator:
 
 - [ ] Save a copy of `agent.log` first if something failed.
-- [ ] Stop and remove the task:
+- [ ] Uninstall. "AI Lab Autopilot agent" in Windows' list of installed apps does the same.
 
   ```powershell
-  Stop-ScheduledTask 'AI Lab Autopilot agent'
-  Unregister-ScheduledTask 'AI Lab Autopilot agent' -Confirm:$false
+  msiexec /x C:\LabPilotTrial\autopilot-agent-0.1.0-x64.msi
   ```
 
-- [ ] Delete exactly these two folders. If a file is in use, restart and try again.
-
-  ```powershell
-  Remove-Item -Recurse -Force "$env:ProgramFiles\AILabAutopilot"
-  Remove-Item -Recurse -Force "$env:ProgramData\AILabAutopilot"
-  ```
+- [ ] `C:\Program Files\AILabAutopilot` is gone. If not, note what is left.
 
 **Remove the connection.** Skip this if you skipped part 2.
 
@@ -236,7 +229,7 @@ For each row: wait until the computer is reporting, do the action, and check the
 **Finish.**
 
 - [ ] In the web app, open the computer and choose **Retire computer**. Revoke any unused token.
-- [ ] Delete `C:\LabPilotTrial` on both computers. Uninstall Python from the trial computer if nothing else needs it.
+- [ ] Delete `C:\LabPilotTrial` on both computers.
 
 ## Results
 

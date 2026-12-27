@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /opt/autopilot-agent/bin/python3.12 -I -B -m autopilot_agent "$@"

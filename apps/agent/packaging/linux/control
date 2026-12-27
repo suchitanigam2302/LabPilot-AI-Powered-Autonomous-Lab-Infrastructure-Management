@@ -1,0 +1,12 @@
+Package: autopilot-agent
+Version: {version}
+Architecture: amd64
+Maintainer: AI Lab Autopilot <noreply@example.com>
+Installed-Size: {size}
+Depends: libc6 (>= 2.17), systemd (>= 247), ca-certificates, passwd
+Section: admin
+Priority: optional
+Description: Read-only monitoring agent for lab computers
+ Reports processor, memory and drive use to a college's AI Lab Autopilot server.
+ It contains no code that changes the computer. Connect it to a lab with:
+ autopilot-agent setup --server https://lab.example.com

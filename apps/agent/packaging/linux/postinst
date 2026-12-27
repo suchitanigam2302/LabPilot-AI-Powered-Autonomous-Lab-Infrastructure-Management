@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+data=/var/lib/autopilot-agent
+id autopilot-agent >/dev/null 2>&1 ||
+  useradd --system --user-group --home-dir "$data" --no-create-home \
+    --shell /usr/sbin/nologin autopilot-agent
+install -d -m 0700 -o autopilot-agent -g autopilot-agent "$data"
+# Absent while a disk image is being prepared. The agent then starts with the computer.
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+fi
+# An administrator who does not want it to run can mask it.
+if [ "$(systemctl is-enabled autopilot-agent 2>/dev/null)" != masked ]; then
+  systemctl enable --quiet autopilot-agent
+  if [ -d /run/systemd/system ]; then
+    systemctl restart autopilot-agent
+  fi
+fi

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+fi
+[ "$1" = purge ] || exit 0
+# The credential and stored readings. The server's record is retired in the web app.
+rm -rf /var/lib/autopilot-agent
+if id autopilot-agent >/dev/null 2>&1; then
+  userdel autopilot-agent
+fi
