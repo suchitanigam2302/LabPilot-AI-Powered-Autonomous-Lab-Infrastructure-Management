@@ -1,0 +1,185 @@
+# Staging and production on one server. See docs/OPERATIONS.md.
+#   alias labpilot="docker compose --env-file .env.production \
+#     -f compose.production.yaml -f compose.production-db.yaml"
+#   labpilot build && labpilot up --detach --wait
+# Leave out the second file when you use a managed PostgreSQL.
+name: ${PROJECT:-labpilot}
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+x-server: &server
+  <<: *hardening
+  image: ai-lab-autopilot/server:${VERSION:-local}
+  # Built once, by "migrate", and never fetched from a public registry.
+  pull_policy: never
+
+# Files that only the service's own account can read.
+x-secret: &secret { uid: "10001", gid: "10001", mode: 0400 }
+
+x-api: &api
+  <<: *server
+  command: &api-command >-
+    uvicorn autopilot_server.api.main:create_app --factory
+    --host 0.0.0.0 --port 8000 --no-proxy-headers --no-server-header
+  environment: &api-environment
+    APP_ENV: ${APP_ENV:-production}
+    API_SURFACE: public
+    WEB_ORIGINS: '["${WEB_URL:?}"]'
+    # Only our proxy is in this network, so only it may name a visitor's address.
+    TRUSTED_PROXIES: '["${EDGE_SUBNET:-10.213.47.0/24}"]'
+    MAIL_FROM: ${MAIL_FROM:-}
+    AI_PROVIDER: ${AI_PROVIDER:-none}
+    GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+  secrets:
+    - { <<: *secret, source: api_database_url, target: database_url }
+    - { <<: *secret, source: app_secret_key }
+    - { <<: *secret, source: token_signing_secret }
+    - { <<: *secret, source: mcp_service_secret }
+    - { <<: *secret, source: worker_service_secret }
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/readyz', timeout=4)"
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+    start_interval: 1s
+
+services:
+  proxy:
+    <<: *hardening
+    image: ai-lab-autopilot/proxy:${VERSION:-local}
+    build: { context: ., dockerfile: infra/docker/proxy.Dockerfile }
+    cap_add: [NET_BIND_SERVICE]
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS:?}" }
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+    volumes:
+      # Certificates and their keys. Losing it only means fetching new ones.
+      - proxy-data:/data
+    networks: [edge]
+    depends_on:
+      api: { condition: service_healthy }
+
+  migrate:
+    <<: *server
+    build:
+      context: .
+      dockerfile: infra/docker/python.Dockerfile
+      args: { PACKAGE: autopilot-server }
+    restart: "no"
+    command: alembic -c apps/server/alembic.ini upgrade head
+    environment: { APP_ENV: "${APP_ENV:-production}" }
+    secrets: [{ <<: *secret, source: migrator_database_url, target: database_url }]
+    networks: [data]
+
+  # Operator commands: ... run --rm admin --help
+  admin:
+    <<: *server
+    restart: "no"
+    profiles: [tools]
+    entrypoint: ["python", "-m", "autopilot_server.cli"]
+    environment: { APP_ENV: "${APP_ENV:-production}", WEB_URL: "${WEB_URL:?}" }
+    secrets: [{ <<: *secret, source: migrator_database_url, target: database_url }]
+    networks: [data]
+
+  # Two, so that one can fail or restart unnoticed. Limits in memory count per container.
+  api:
+    <<: *api
+    networks: [edge, data]
+    deploy: { replicas: 2 }
+
+  worker:
+    <<: *server
+    command: python -m autopilot_server.worker
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      API_URL: http://api-internal:8000
+      MCP_URL: http://mcp:8100/mcp
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      WEB_URL: ${WEB_URL:?}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+    secrets:
+      - { <<: *secret, source: worker_database_url, target: database_url }
+      - { <<: *secret, source: worker_service_secret }
+      - { <<: *secret, source: smtp_password }
+      - { <<: *secret, source: gemini_api_key }
+    networks: [data, internal]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "autopilot_server.worker", "--check"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+  # The two services that AI needs. No proxy can reach them.
+  api-internal:
+    <<: *api
+    profiles: [ai]
+    environment:
+      <<: *api-environment
+      API_SURFACE: internal
+      TRUSTED_PROXIES: "[]"
+    networks: [internal, data]
+
+  mcp:
+    <<: *hardening
+    profiles: [ai]
+    image: ai-lab-autopilot/mcp:${VERSION:-local}
+    build:
+      context: .
+      dockerfile: infra/docker/python.Dockerfile
+      args: { PACKAGE: autopilot-mcp }
+    command: python -m autopilot_mcp
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      MCP_HOST: 0.0.0.0
+      API_URL: http://api-internal:8000
+      MCP_ALLOWED_HOSTS: '["mcp:8100"]'
+    secrets: [{ <<: *secret, source: mcp_service_secret }]
+    networks: [internal]
+    depends_on:
+      api-internal: { condition: service_healthy }
+
+  # The dispatcher, which maintenance needs, is missing on purpose: it refuses to run in
+  # production until its key is in a key management service (decision S4).
+
+networks:
+  edge:
+    ipam: { config: [{ subnet: "${EDGE_SUBNET:-10.213.47.0/24}" }] }
+  data:
+  internal:
+
+volumes:
+  proxy-data:
+
+# Passed as files, so "docker inspect" and child processes do not show them.
+secrets:
+  migrator_database_url: { environment: MIGRATOR_DATABASE_URL }
+  api_database_url: { environment: API_DATABASE_URL }
+  worker_database_url: { environment: WORKER_DATABASE_URL }
+  app_secret_key: { environment: APP_SECRET_KEY }
+  token_signing_secret: { environment: TOKEN_SIGNING_SECRET }
+  mcp_service_secret: { environment: MCP_SERVICE_SECRET }
+  worker_service_secret: { environment: WORKER_SERVICE_SECRET }
+  smtp_password: { environment: SMTP_PASSWORD }
+  gemini_api_key: { environment: GEMINI_API_KEY }

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { api, type Schemas } from '../api/client'
-import { Button, Field, Form, Loaded } from '../components/ui'
+import { Button, Field, Form, Loaded, Notice } from '../components/ui'
 import { roleNames } from '../lib/format'
 import { useSession } from '../lib/session'
 import { useLoad } from '../lib/useLoad'
@@ -45,6 +45,11 @@ export function SignIn() {
           <Field label="Password" name="password" type="password" autoComplete="current-password" required />
         </Form>
         <p className="mt-6 text-sm">
+          <Link className="text-sky-800 underline" to="/forgot-password">
+            Forgot your password?
+          </Link>
+        </p>
+        <p className="mt-2 text-sm">
           New here?{' '}
           <Link className="text-sky-800 underline" to="/register">
             Create an account
@@ -128,11 +133,115 @@ export function Register() {
   )
 }
 
+const signInLink = (
+  <Link className="text-sky-800 underline" to="/sign-in">
+    Sign in
+  </Link>
+)
+
+export function ForgotPassword() {
+  const [sentTo, setSentTo] = useState<string>()
+  return (
+    <Card title="Forgot your password?">
+      {sentTo ? (
+        <Notice kind="success">
+          If {sentTo} has an account, a link is on its way. It works for one hour. Look in the spam folder too.
+        </Notice>
+      ) : (
+        <Form
+          submit="Send a link"
+          onSubmit={async (values) => {
+            await api('POST', '/auth/password/forgot', values)
+            setSentTo(values.email)
+          }}
+        >
+          <p>We send you a link to choose a new one.</p>
+          <Field label="Email" name="email" type="email" autoComplete="username" required autoFocus />
+        </Form>
+      )}
+      <p className="mt-6 text-sm">{signInLink}</p>
+    </Card>
+  )
+}
+
+/** The token is in the URL fragment, which browsers never send to servers. */
+const useLinkToken = () => useState(() => window.location.hash.slice(1))[0]
+
+export function ResetPassword() {
+  const { refresh } = useSession()
+  const token = useLinkToken()
+  const [done, setDone] = useState(false)
+  return (
+    <Card title="Choose a new password">
+      {done ? (
+        <Notice kind="success">Your password was changed, and every device was signed out. {signInLink}</Notice>
+      ) : (
+        <Form
+          submit="Change password"
+          onSubmit={async ({ new_password }) => {
+            await api('POST', '/auth/password/reset', { token, new_password })
+            setDone(true)
+            await refresh()
+          }}
+        >
+          <Field
+            label="New password"
+            hint={PASSWORD_HINT}
+            name="new_password"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            maxLength={128}
+            required
+            autoFocus
+          />
+        </Form>
+      )}
+      {!done && (
+        <p className="mt-6 text-sm">
+          <Link className="text-sky-800 underline" to="/forgot-password">
+            Get a new link
+          </Link>
+        </p>
+      )}
+    </Card>
+  )
+}
+
+export function VerifyEmail() {
+  const { refresh } = useSession()
+  const token = useLinkToken()
+  const [done, setDone] = useState(false)
+  return (
+    <Card title="Confirm your email address">
+      {done ? (
+        <Notice kind="success">
+          Your address is confirmed.{' '}
+          <Link className="underline" to="/">
+            Continue
+          </Link>
+        </Notice>
+      ) : (
+        // A button, because some mail programs open every link to check it.
+        <Form
+          submit="Confirm"
+          onSubmit={async () => {
+            await api('POST', '/auth/email/verify', { token })
+            setDone(true)
+            await refresh()
+          }}
+        >
+          <p>Confirm that this address is yours.</p>
+        </Form>
+      )}
+    </Card>
+  )
+}
+
 export function AcceptInvitation() {
   const { me, refresh } = useSession()
   const navigate = useNavigate()
-  // The token is in the URL fragment, which browsers never send to servers.
-  const [token] = useState(() => window.location.hash.slice(1))
+  const token = useLinkToken()
   const [load] = useState(() => () => api<Schemas['InvitationPreview']>('POST', '/invitations/preview', { token }))
   const preview = useLoad(load)
 

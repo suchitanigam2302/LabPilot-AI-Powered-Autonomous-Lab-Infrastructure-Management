@@ -1,0 +1,52 @@
+{
+	admin off
+}
+
+# Fetches and renews its certificate by itself, and sends plain HTTP to HTTPS.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		# Only our own files may run or load. Nobody may show the app inside another page.
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy same-origin
+		-Server
+	}
+
+	# These issue tokens. The public API does not have them either.
+	@internal path /internal /internal/* /ai /ai/*
+	handle @internal {
+		respond 404
+	}
+
+	@api path /api/* /agent/* /readyz
+	handle @api {
+		reverse_proxy {
+			# Every running API container, also after one was replaced.
+			dynamic a api 8000 {
+				refresh 5s
+			}
+			lb_try_duration 5s
+			fail_duration 10s
+		}
+	}
+
+	# Their names change with their content. A missing one is an error, not the app's page.
+	handle /assets/* {
+		root * /srv
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

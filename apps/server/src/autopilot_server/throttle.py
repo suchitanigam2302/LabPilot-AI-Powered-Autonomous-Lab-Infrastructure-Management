@@ -33,6 +33,8 @@ PASSWORD = Limits(per_subject_and_ip=10, per_subject=50, per_ip=100)
 DEVICE = Limits(per_subject_and_ip=10, per_subject=10)
 REAUTH = Limits(per_subject_and_ip=10, per_subject=10)
 ENROLL = Limits(per_subject_and_ip=300, per_subject=300, per_ip=300)
+# Emails to one address, whoever asks for them.
+MAIL = Limits(per_subject_and_ip=3, per_subject=5, per_ip=100, minutes=60)
 MFA = Limits(per_subject_and_ip=10, per_subject=10, per_ip=100)
 
 
@@ -106,4 +108,12 @@ async def succeed(conn: AsyncConnection, attempt_id: UUID) -> None:
     """The attempt was right, so it does not count against anyone."""
     await conn.execute(
         text("UPDATE login_attempts SET succeeded = true WHERE id = :id"), {"id": attempt_id}
+    )
+
+
+async def forget(conn: AsyncConnection, kind: str, subject: str) -> None:
+    """Start over, once the person has proved who they are in another way."""
+    await conn.execute(
+        text("DELETE FROM login_attempts WHERE kind = :kind AND subject_hash = :subject"),
+        {"kind": kind, "subject": digest(subject)},
     )

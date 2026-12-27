@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from autopilot_server import audit, throttle
+from autopilot_server import audit, mail, throttle
 from autopilot_server.api.deps import (
     BriefSession,
     Conn,
@@ -25,6 +25,8 @@ from autopilot_server.api.deps import (
 from autopilot_server.api.errors import ApiError, not_found
 from autopilot_server.api.schemas import (
     ChangePasswordRequest,
+    EmailRequest,
+    EmailTokenRequest,
     LoginRequest,
     LoginResponse,
     Me,
@@ -34,16 +36,19 @@ from autopilot_server.api.schemas import (
     PasswordRequest,
     RecoveryCodesResponse,
     RegisterRequest,
+    ResetPasswordRequest,
     RoleScope,
     SessionInfo,
     TotpRequest,
 )
 from autopilot_server.authz import Role
+from autopilot_server.config import ApiSettings
 from autopilot_server.db.context import set_organization, set_user
 from autopilot_server.security import (
     BrowserMark,
     SecretBox,
     csrf_token,
+    digest,
     hash_password,
     matching_totp_step,
     needs_rehash,
@@ -76,6 +81,16 @@ async def create_user(
     except IntegrityError:
         raise ApiError(409, "email_taken", "An account with this email already exists.") from None
     return user_id
+
+
+async def confirm_email(conn: AsyncConnection, user_id: UUID) -> None:
+    """Call only when the person used a link that was sent to their address."""
+    await conn.execute(
+        text(
+            "UPDATE users SET email_verified_at = now() WHERE id = :u AND email_verified_at IS NULL"
+        ),
+        {"u": user_id},
+    )
 
 
 def check_new_password(password: str, email: str, display_name: str) -> None:
@@ -147,6 +162,8 @@ async def register(
     password_hash = await hash_password(password)
     async with engine.begin() as conn:
         user_id = await create_user(conn, body.email, password_hash, body.display_name)
+        if settings.mail_from:
+            await mail.request_account_mail(conn, "email_verification", user_id)
         await start_session(conn, request, response, settings, user_id)
     return LoginResponse(status="signed_in")
 
@@ -325,7 +342,11 @@ async def revoke_other_sessions(conn: AsyncConnection, session: Session) -> None
 
 @router.put("/me/password", status_code=204)
 async def change_password(
-    body: ChangePasswordRequest, request: Request, engine: EngineDep, session: BriefSession
+    body: ChangePasswordRequest,
+    request: Request,
+    settings: SettingsDep,
+    engine: EngineDep,
+    session: BriefSession,
 ) -> None:
     """Change the password and sign out everywhere else."""
     await check_password(engine, request, session, body.current_password.get_secret_value())
@@ -340,6 +361,112 @@ async def change_password(
         )
         await revoke_other_sessions(conn, session)
         await audit_for_user(conn, request, session.user_id, "user.password_changed")
+        if settings.mail_from:
+            await mail.request_account_mail(conn, "password_changed", session.user_id)
+
+
+# --- Links sent by email ---
+
+
+def need_mail(settings: ApiSettings) -> None:
+    if not settings.mail_from:
+        raise ApiError(503, "email_unavailable", "This server cannot send email.")
+
+
+def link_invalid() -> ApiError:
+    return ApiError(404, "link_invalid", "This link has expired or was already used.")
+
+
+@router.post("/auth/password/forgot", status_code=202, dependencies=[Public])
+async def forgot_password(
+    body: EmailRequest, request: Request, settings: SettingsDep, conn: Conn
+) -> None:
+    """Send a reset link. The answer never tells whether the account exists."""
+    need_mail(settings)
+    await throttle.begin_attempt(conn, "mail", body.email, client_ip(request), throttle.MAIL)
+    user_id = await conn.scalar(
+        text("SELECT id FROM users WHERE email = :email AND status = 'active'"),
+        {"email": body.email},
+    )
+    await mail.request_account_mail(conn, "password_reset", user_id)
+
+
+FIND_LINK = """
+    SELECT t.user_id, u.email, u.display_name FROM account_tokens t JOIN users u ON u.id = t.user_id
+    WHERE t.token_hash = :hash AND t.purpose = :purpose AND t.used_at IS NULL
+        AND t.expires_at > now() AND u.status = 'active'
+"""
+
+
+@router.post("/auth/password/reset", status_code=204, dependencies=[Public])
+async def reset_password(
+    body: ResetPasswordRequest, request: Request, settings: SettingsDep, engine: EngineDep
+) -> None:
+    """Set a new password and sign out everywhere. The second step stays as it is.
+
+    This does not confirm the address, because an operator may have passed the link on.
+    """
+    link = {"hash": digest(body.token), "purpose": "password_reset"}
+    async with engine.begin() as conn:
+        # Before the slow hashing, so a wrong link costs little.
+        user = (await conn.execute(text(FIND_LINK), link)).one_or_none()
+    if user is None:
+        raise link_invalid()
+    password = body.new_password.get_secret_value()
+    check_new_password(password, user.email, user.display_name)
+    new_hash = await hash_password(password)
+    async with engine.begin() as conn:
+        # Claimed first, so the link works once even for simultaneous requests.
+        claimed = await conn.scalar(
+            text(
+                "UPDATE account_tokens SET used_at = now() WHERE token_hash = :hash "
+                "AND used_at IS NULL AND expires_at > now() RETURNING user_id"
+            ),
+            {"hash": link["hash"]},
+        )
+        if claimed is None:
+            raise link_invalid()
+        await conn.execute(
+            text("UPDATE users SET password_hash = :hash, updated_at = now() WHERE id = :u"),
+            {"hash": new_hash, "u": user.user_id},
+        )
+        await conn.execute(
+            text(
+                "UPDATE sessions SET revoked_at = now() WHERE user_id = :u AND revoked_at IS NULL"
+            ),
+            {"u": user.user_id},
+        )
+        # Whoever forgot a password has often used up the attempts, too.
+        marks: BrowserMark = request.app.state.browser_mark
+        browser = marks.browser(request.cookies.get(settings.browser_cookie, ""), user.email)
+        await throttle.forget(conn, "password", user.email)
+        if browser:
+            await throttle.forget(conn, "device", browser)
+        await audit_for_user(conn, request, user.user_id, "user.password_reset")
+        if settings.mail_from:
+            await mail.request_account_mail(conn, "password_changed", user.user_id)
+
+
+@router.post("/me/email/verification", status_code=202)
+async def request_verification(
+    request: Request, settings: SettingsDep, session: CurrentSession, conn: Conn
+) -> None:
+    need_mail(settings)
+    await throttle.begin_attempt(conn, "mail", session.email, client_ip(request), throttle.MAIL)
+    await mail.request_account_mail(conn, "email_verification", session.user_id)
+
+
+@router.post("/auth/email/verify", status_code=204, dependencies=[Public])
+async def verify_email(body: EmailTokenRequest, conn: Conn) -> None:
+    link = {"hash": digest(body.token), "purpose": "email_verification"}
+    user = (await conn.execute(text(FIND_LINK), link)).one_or_none()
+    if user is None:
+        raise link_invalid()
+    await conn.execute(
+        text("UPDATE account_tokens SET used_at = now() WHERE token_hash = :hash"),
+        {"hash": link["hash"]},
+    )
+    await confirm_email(conn, user.user_id)
 
 
 # --- Two-step verification ---
@@ -450,7 +577,7 @@ async def disable_mfa(request: Request, session: CurrentSession, conn: Conn) -> 
 
 
 @router.get("/me")
-async def me(session: CurrentSession, conn: Conn) -> Me:
+async def me(session: CurrentSession, settings: SettingsDep, conn: Conn) -> Me:
     rows = (
         await conn.execute(
             text(
@@ -494,6 +621,8 @@ async def me(session: CurrentSession, conn: Conn) -> Me:
         is_support=session.is_support,
         # Signing in always demands the second step when it is on.
         mfa_enabled=session.mfa_verified,
+        email_verified=session.email_verified,
+        email_available=bool(settings.mail_from),
         csrf_token=csrf_token(session.token),
         organizations=list(organizations.values()),
     )

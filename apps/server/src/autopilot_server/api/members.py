@@ -5,9 +5,9 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from autopilot_server import audit, throttle
+from autopilot_server import audit, mail, throttle
 from autopilot_server import organizations as service
-from autopilot_server.api.auth import check_new_password, create_user
+from autopilot_server.api.auth import check_new_password, confirm_email, create_user
 from autopilot_server.api.deps import (
     Conn,
     EngineDep,
@@ -161,7 +161,7 @@ async def remove_member(user_id: UUID, access: Manager) -> None:
 
 
 @router.post("/orgs/{org_id}/invitations", status_code=201)
-async def invite(body: InviteRequest, access: Manager) -> CreatedInvitation:
+async def invite(body: InviteRequest, access: Manager, settings: SettingsDep) -> CreatedInvitation:
     """Create an invitation. The token appears only in this response."""
     access.session.require_recent_authentication()
     await _check_labs(access, {body.lab_id} if body.lab_id else set())
@@ -192,7 +192,9 @@ async def invite(body: InviteRequest, access: Manager) -> CreatedInvitation:
         role=body.role,
         lab_id=body.lab_id,
     )
-    return CreatedInvitation(**row, token=token)
+    if settings.mail_from:
+        await mail.request_invitation_mail(access.conn, access.org_id, row["id"])
+    return CreatedInvitation(**row, token=token, emailed=bool(settings.mail_from))
 
 
 @router.get("/orgs/{org_id}/invitations")
@@ -309,10 +311,11 @@ async def _accept(
                 """
                 UPDATE invitations SET accepted_at = now()
                 WHERE id = :id AND accepted_at IS NULL AND revoked_at IS NULL
-                RETURNING email, role, lab_id, invited_by
+                RETURNING email, role, lab_id, invited_by,
+                    emailed_token_hash IS NOT DISTINCT FROM :hash AS by_email
                 """
             ),
-            {"id": invitation_id},
+            {"id": invitation_id, "hash": digest(body.token)},
         )
     ).one_or_none()
     if invitation is None:
@@ -339,6 +342,8 @@ async def _accept(
         await set_user(conn, user_id)
         await start_session(conn, request, response, settings, user_id)
 
+    if invitation.by_email:
+        await confirm_email(conn, user_id)
     already = await conn.scalar(
         text("SELECT EXISTS (SELECT FROM role_assignments WHERE org_id = :org AND user_id = :u)"),
         {"org": org_id, "u": user_id},

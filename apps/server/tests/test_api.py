@@ -20,6 +20,7 @@ def make_app(env: str = "test") -> FastAPI:
                 "mcp_service_secret": "x" * 32,
                 "worker_service_secret": "x" * 32,
                 "trusted_proxies": [],
+                "api_surface": "public",
             }
         )
     )

@@ -21,6 +21,7 @@ On Linux, the first command may need `python3`.
 | API documentation | http://localhost:8000/docs |
 | API health | http://localhost:8000/healthz (running) and http://localhost:8000/readyz (running, with database) |
 | MCP server | http://localhost:8100/mcp, health at http://localhost:8100/healthz |
+| Mailbox with every email that the platform sends | http://localhost:8025 |
 | PostgreSQL | `localhost:5432`, database `autopilot` |
 
 Then create an account in the web app, turn on two-step verification under your name, and create an organization.
@@ -109,13 +110,24 @@ To use Gemini, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY`. This has never bee
 
 > **Use synthetic data only.** Google may use data from the free tier to improve its products. Which paid service may receive real college data is an [open decision](docs/IMPLEMENTATION_PLAN.md#62-open-security-decisions) (S3).
 
+## Run it for real
+
+[OPERATIONS.md](docs/OPERATIONS.md) explains how to install, update, back up and recover a server. To try the whole production setup on your own computer, including a backup and a restore:
+
+```sh
+uv run python scripts/check_production.py --browser
+```
+
+It takes about three minutes, uses its own project name and passwords, and removes everything afterwards except its images (tagged `check`).
+
 ## Operator commands
 
 ```sh
 docker compose run --rm admin --help
 docker compose run --rm admin create-organization --name "North College" --admin-email a@example.com
 docker compose run --rm admin add-support person@example.com
-docker compose run --rm admin reset-mfa person@example.com   # first verify who is asking
+docker compose run --rm admin reset-mfa person@example.com        # first verify who is asking
+docker compose run --rm admin reset-password person@example.com   # the same; prints a link
 ```
 
 ## Develop
@@ -167,7 +179,7 @@ Create a migration by adding a file to `apps/server/migrations/versions`, then a
 | `packages/action-catalog` | Maintenance actions that exist |
 | `packages/process-catalog` | System processes that can be monitored |
 | `tools/agent-simulator` | Simulated computers for development and load tests |
-| `infra` | Docker and database setup |
+| `infra` | Docker, proxy, backup and database setup |
 | `docs` | Architecture, contracts and plan |
 
 Folders containing only a README are reserved for a later phase.
@@ -179,6 +191,7 @@ Folders containing only a README are reserved for a later phase.
 | "Run python scripts/setup_env.py first" | Create `.env` using that command |
 | A port is already in use | Change it in `.env`, then start again |
 | Password authentication failed | The database keeps the passwords from its first start. If you replaced `.env`, run `docker compose down --volumes`. **This deletes your local database** |
+| Forgot your password | Use the link on the sign-in page. In development, the email is in the local mailbox |
 | Lost your phone and recovery codes | Use the `reset-mfa` command above |
 | The dispatcher is unhealthy after an update | Run `docker compose run --rm --build migrate`. The database is missing its newest tables |
 | The AI assistant says it is not set up | See "Try the AI assistant" above |

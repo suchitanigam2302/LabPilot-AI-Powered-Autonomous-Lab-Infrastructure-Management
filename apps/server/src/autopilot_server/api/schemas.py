@@ -100,6 +100,19 @@ class ChangePasswordRequest(Request):
     new_password: NewPassword
 
 
+class EmailRequest(Request):
+    email: Email
+
+
+class ResetPasswordRequest(Request):
+    token: Token
+    new_password: NewPassword
+
+
+class EmailTokenRequest(Request):
+    token: Token
+
+
 class MfaVerifyRequest(Request):
     code: TotpCode | None = None
     recovery_code: Annotated[str, Field(max_length=40)] | None = None
@@ -154,6 +167,9 @@ class Me(BaseModel):
     display_name: str
     is_support: bool
     mfa_enabled: bool
+    email_verified: bool
+    # Whether this server can send email at all.
+    email_available: bool
     csrf_token: str
     organizations: list[MyOrganization]
 
@@ -226,6 +242,8 @@ class Invitation(BaseModel):
 class CreatedInvitation(Invitation):
     # Returned once. Only a hash is stored.
     token: str
+    # Whether an email with a link of its own is on the way.
+    emailed: bool
 
 
 class InvitationTokenRequest(Request):

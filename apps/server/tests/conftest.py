@@ -169,7 +169,8 @@ class Person:
 
     def enable_mfa(self) -> "Person":
         self.secret = self.post("/me/mfa/setup").json()["secret"]
-        response = self.post("/me/mfa/enable", {"code": self.code()})
+        self.setup_code = self.code()
+        response = self.post("/me/mfa/enable", {"code": self.setup_code})
         assert response.status_code == 200, response.text
         self.recovery_codes = response.json()["recovery_codes"]
         return self
@@ -350,6 +351,7 @@ def api_settings(**changes: Any) -> ApiSettings:
         "ai_provider": "fake",
         "web_origins": [ORIGIN],
         "open_registration": True,
+        "require_verified_email": False,
         "registrations_per_hour_per_ip": 100_000,
     }
     return ApiSettings(**(values | changes))

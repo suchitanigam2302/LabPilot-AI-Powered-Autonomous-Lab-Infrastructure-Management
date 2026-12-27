@@ -154,8 +154,9 @@ def test_mfa_sign_in(world: Any) -> None:
 def test_mfa_codes_work_once(world: Any) -> None:
     person = world.person().register().enable_mfa()
     person.login()
-    # This code already confirmed the setup.
-    assert code_of(person.post("/auth/mfa/verify", {"code": person.code()})) == (403, "wrong_code")
+    # Not a fresh code(): that one is valid if 30 seconds have just passed.
+    body = {"code": person.setup_code}
+    assert code_of(person.post("/auth/mfa/verify", body)) == (403, "wrong_code")
 
 
 def test_recovery_codes_work_once(world: Any) -> None:

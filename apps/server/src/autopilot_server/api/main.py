@@ -188,7 +188,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         response.status_code = 503
         return {"status": "not_ready", "database": "unavailable"}
 
-    for module in (
+    public = (
         auth,
         orgs,
         members,
@@ -202,9 +202,11 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         mcp_sessions,
         support,
         agent,
-        internal,
-        ai,
-    ):
-        app.include_router(module.router)
-    app.include_router(internal.worker_router)
+    )
+    if settings.api_surface != "internal":
+        for module in public:
+            app.include_router(module.router)
+    if settings.api_surface != "public":
+        for router in (internal.router, ai.router, internal.worker_router):
+            app.include_router(router)
     return app

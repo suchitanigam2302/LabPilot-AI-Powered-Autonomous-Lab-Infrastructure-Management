@@ -275,7 +275,15 @@ async def test_the_worker_login_cannot(world: Any, engine_for: EngineFor, statem
 
 @pytest.mark.parametrize("role", ["app_worker", "app_dispatcher"])
 @pytest.mark.parametrize(
-    "table", ["users", "sessions", "invitations", "agent_credentials", "enrollment_tokens"]
+    "table",
+    [
+        "users",
+        "sessions",
+        "account_tokens",
+        "invitations",
+        "agent_credentials",
+        "enrollment_tokens",
+    ],
 )
 async def test_background_processes_cannot_read_accounts(
     engine_for: EngineFor, role: str, table: str

@@ -76,6 +76,7 @@ erDiagram
 |---|---|---|
 | `id` | uuid PK | |
 | `email` | text | Unique on `lower(email)` |
+| `email_verified_at` | timestamptz null | Set only by a link that was sent to this address |
 | `password_hash` | text | Argon2id |
 | `display_name` | text | |
 | `status` | text | `active`, `disabled` |
@@ -93,6 +94,12 @@ The CSRF token is derived from the session token, so it is not stored.
 
 - **`user_mfa`**: `user_id` (primary key), `secret_encrypted`, `enabled_at`, `last_used_step`. The secret is encrypted with AES-256-GCM and bound to its user. The key is outside the database. `last_used_step` stops a code from being used twice.
 - **`user_recovery_codes`**: `id`, `user_id`, `code_hash`, `used_at`.
+
+### `account_tokens` (global)
+
+`id`, `user_id`, `purpose` (`password_reset`, valid for one hour; `email_verification`, 7 days), `token_hash` (unique), `expires_at`, `used_at`. A new link replaces the earlier one.
+
+The worker cannot read this table, `users` or `invitations`. It makes a random token, and a `SECURITY DEFINER` function stores the hash and returns only the address to write to. No token is ever in `jobs`.
 
 ### `support_access_grants`
 
@@ -116,7 +123,9 @@ The database itself refuses access longer than 8 hours and self-approval. Expiry
 
 ### `invitations`
 
-`id`, `org_id`, `email`, `role`, `lab_id`, `token_hash`, `invited_by`, `expires_at`, `accepted_at`, `revoked_at`.
+`id`, `org_id`, `email`, `role`, `lab_id`, `token_hash`, `emailed_token_hash`, `invited_by`, `expires_at`, `accepted_at`, `revoked_at`.
+
+The emailed link differs from the one that the administrator sees. Only the emailed one confirms the address.
 
 ## 4. Labs and computers
 
@@ -348,9 +357,9 @@ A trigger refuses a row unless its request is approved, unexpired and for the sa
 
 ## 10. Infrastructure tables
 
-- **`jobs`**: `id`, `queue` (`default`, `ai`), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
+- **`jobs`**: `id`, `queue` (`default`, `ai`, `dispatch`, `mail`), `kind`, `org_id`, `payload` (IDs only), `run_after`, `attempts`, `max_attempts`, `locked_by`, `locked_until`, `status`, `last_error`, `dedupe_key`. Workers claim rows with `FOR UPDATE SKIP LOCKED`; an expired lock makes a job claimable again, so handlers must be idempotent.
 - **`idempotency_keys`**: `org_id`, `user_id`, `key`, `request_hash`, `response`, `expires_at` (24 h).
-- **`login_attempts`**: `kind` (`password`, `device` for a known browser, `reauth`, `mfa`, `register`, `enroll`), `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
+- **`login_attempts`**: `kind` (`password`, `device` for a known browser, `reauth`, `mfa`, `register`, `enroll`, `mail`), `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
 
 ## 11. Tenant isolation
 

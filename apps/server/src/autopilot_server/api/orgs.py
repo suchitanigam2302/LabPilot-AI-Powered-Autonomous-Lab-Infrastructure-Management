@@ -59,6 +59,8 @@ async def create_organization(
         raise ApiError(
             403, "mfa_setup_required", "Administrators must set up two-step verification first."
         )
+    if settings.require_verified_email and not session.email_verified:
+        raise ApiError(403, "email_not_verified", "Confirm your email address first.")
     # Serializes creation per user, so parallel requests cannot pass the limit.
     await conn.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended('orgs:' || CAST(:u AS text), 0))"),

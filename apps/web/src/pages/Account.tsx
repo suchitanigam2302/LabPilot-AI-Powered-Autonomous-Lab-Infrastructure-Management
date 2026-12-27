@@ -174,6 +174,24 @@ function Sessions() {
   )
 }
 
+function ConfirmEmail() {
+  const [sent, setSent] = useState(false)
+  if (sent) return <Notice kind="success">A link is on its way. Look in the spam folder too.</Notice>
+  return (
+    <div className="space-y-4">
+      <p>Not confirmed yet. Open the link in the email that we sent you.</p>
+      <ActionButton
+        action={async () => {
+          await api('POST', '/me/email/verification')
+          setSent(true)
+        }}
+      >
+        Send it again
+      </ActionButton>
+    </div>
+  )
+}
+
 export function Account() {
   const me = useMe()
   return (
@@ -182,6 +200,11 @@ export function Account() {
       <p className="mt-1 text-slate-600">
         {me.display_name}, {me.email}
       </p>
+      {me.email_available && !me.email_verified && (
+        <Section title="Email address">
+          <ConfirmEmail />
+        </Section>
+      )}
       <Section title="Two-step verification">
         <TwoStep />
       </Section>

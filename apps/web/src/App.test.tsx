@@ -9,6 +9,8 @@ const me: Me = {
   display_name: 'Sam',
   is_support: false,
   mfa_enabled: false,
+  email_verified: true,
+  email_available: true,
   csrf_token: 'csrf',
   organizations: [],
 }
@@ -27,8 +29,7 @@ function serve(routes: Record<string, () => Response>) {
     }),
   )
 }
-const problem = (status: number, code: string, detail: string) => () =>
-  Response.json({ code, detail }, { status })
+const problem = (status: number, code: string, detail: string) => () => Response.json({ code, detail }, { status })
 
 beforeEach(() => {
   calls = []
@@ -95,4 +96,29 @@ test('writes carry the CSRF token', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
   await vi.waitFor(() => expect(calls.some((c) => c.path.endsWith('/auth/logout'))).toBe(true))
   expect(calls.find((c) => c.path.endsWith('/auth/logout'))?.headers['X-CSRF-Token']).toBe('csrf')
+})
+
+test('a reset link changes the password without putting the token in an address', async () => {
+  serve({
+    'GET /me': problem(401, 'not_authenticated', ''),
+    'POST /auth/password/reset': () => new Response(null, { status: 204 }),
+  })
+  window.history.replaceState(null, '', '/reset-password#secret-token')
+  render(<App />)
+  fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'a long enough phrase' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Change password' }))
+  expect(await screen.findByText(/Your password was changed/)).toBeDefined()
+  expect(calls.every((call) => !call.path.includes('secret-token'))).toBe(true)
+})
+
+test('asking for a link never says whether the account exists', async () => {
+  serve({
+    'GET /me': problem(401, 'not_authenticated', ''),
+    'POST /auth/password/forgot': () => Response.json(null, { status: 202 }),
+  })
+  window.history.replaceState(null, '', '/forgot-password')
+  render(<App />)
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'sam@example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send a link' }))
+  expect(await screen.findByText(/If sam@example.com has an account/)).toBeDefined()
 })

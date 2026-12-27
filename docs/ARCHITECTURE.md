@@ -741,22 +741,22 @@ Startup order: `postgres` healthy → `migrate` finishes → `api` healthy → e
 
 ### Central cloud deployment
 
-Development uses Docker Compose. Production runs the **same images** on a managed container platform. The provider and region are open decision S6, and nothing in the design depends on a particular provider.
+Development uses Docker Compose. A pilot runs on one server, also with Compose: see [OPERATIONS.md](OPERATIONS.md). The table shows the target for growth. The provider and region are open decision S6, and nothing in the design depends on a particular provider.
 
-| Concern | Local | Cloud |
-|---|---|---|
-| Containers | Docker Compose | Managed container service; API and worker scale independently |
-| Database | `postgres` container | Managed PostgreSQL 18 with encryption, high availability and point-in-time recovery |
-| Secrets | `.env` | Secret manager, with one identity per service |
-| Signing key | Generated local key | Managed key service (open decision S4) |
-| TLS | Plain HTTP on localhost | Load balancer; HTTPS only |
-| Migrations | `migrate` container | One-off job before each release |
+| Concern | Local | Pilot, one server | Cloud |
+|---|---|---|---|
+| Containers | Docker Compose | Compose; two API containers, one worker | Managed container service; API and worker scale independently |
+| Database | `postgres` container | Managed, or a container with a daily encrypted backup | Managed PostgreSQL 18 with encryption, high availability and point-in-time recovery |
+| Secrets | `.env` | One protected file, given to containers as files | Secret manager, with one identity per service |
+| Signing key | Generated local key | None; the dispatcher is left out | Managed key service (open decision S4) |
+| TLS | Plain HTTP on localhost | Caddy, which also fetches the certificate | Load balancer; HTTPS only |
+| Migrations | `migrate` container | The same, before the others start | One-off job before each release |
 
 **Network rules**
 
-- Only the web app, `/api` and `/agent` are public. The proxy blocks `/internal` and `/ai`. The MCP server has no public address until decision S9 is settled.
+- Only the web app, `/api` and `/agent` are public. The proxy blocks `/internal` and `/ai`, and `API_SURFACE=public` leaves them out of the API that it reaches. A second API with `API_SURFACE=internal` serves them to our own services. In staging and production the API does not start without this setting. The MCP server has no public address until decision S9 is settled.
 - The database accepts connections only from the private network.
-- Outbound internet access is blocked by default. Only the worker may reach the Gemini endpoint.
+- Target for the cloud: outbound internet access is blocked by default, and only the worker may reach the Gemini endpoint and the email server. The pilot setup does not restrict it.
 - Agents refuse plain HTTP unless a development flag is set.
 - `TRUSTED_PROXIES` lists the addresses or networks of our own proxies, for example `["10.0.0.0/24"]`. Only their `X-Forwarded-For` is believed. In staging and production the API does not start without it; use `[]` when there is no proxy. Run uvicorn with `--no-proxy-headers`, so that this is the only place that decides.
 - `DATABASE_CONNECTIONS` (default 15) limits the connections of each process. A request never needs a second one while it holds one, and gets `503 busy` when none becomes free.

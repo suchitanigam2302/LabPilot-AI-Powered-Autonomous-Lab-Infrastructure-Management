@@ -18,7 +18,9 @@ from autopilot_server.db import jobs
 from autopilot_server.db.engine import create_engine
 from autopilot_server.diagnoses import JOB, QUEUE
 from autopilot_server.logging import configure_logging
+from autopilot_server.mail import QUEUE as MAIL_QUEUE
 from autopilot_server.worker import diagnosis, tasks
+from autopilot_server.worker.mail import SUBJECTS, Mailer, MailFailed
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -59,6 +61,9 @@ async def run_once(
         try:
             async with asyncio.timeout(lease_seconds - LEASE_MARGIN_SECONDS):
                 await handler(engine, job)
+        except MailFailed as exc:
+            log.warning("mail_failed", job_id=str(job.id), kind=job.kind, reason=str(exc))
+            error = f"mail_{exc}"
         except Exception as exc:
             log.exception("job_failed", job_id=str(job.id), kind=job.kind)
             error = type(exc).__name__
@@ -79,21 +84,23 @@ async def _wait(stop: asyncio.Event) -> None:
         pass
 
 
-async def run_diagnoses(
-    engine: AsyncEngine, worker_id: str, handler: Handler, stop: asyncio.Event
+async def run_queue(
+    engine: AsyncEngine,
+    worker_id: str,
+    queue: str,
+    handlers: Mapping[str, Handler],
+    lease_seconds: int,
+    stop: asyncio.Event,
 ) -> None:
+    """Work that waits for others has a line of its own, so it never delays monitoring."""
     while not stop.is_set():
         found = False
         try:
             found = await run_once(
-                engine,
-                worker_id,
-                {JOB: handler},
-                queues=(QUEUE,),
-                lease_seconds=AI_LEASE_SECONDS,
+                engine, worker_id, handlers, queues=(queue,), lease_seconds=lease_seconds
             )
         except Exception as error:
-            log.warning("diagnosis_poll_failed", error_type=type(error).__name__)
+            log.warning("queue_poll_failed", queue=queue, error_type=type(error).__name__)
         if not found:
             await _wait(stop)
 
@@ -104,10 +111,26 @@ async def run(settings: WorkerSettings, stop: asyncio.Event) -> None:
     log.info("worker_started", worker_id=worker_id)
     scheduler = tasks.Scheduler()
     runner = diagnosis.Runner(settings)
-    diagnosing = [
-        asyncio.create_task(run_diagnoses(engine, f"{worker_id}-ai{n}", runner.handle, stop))
+    mailer = Mailer(settings)
+    mails = {f"mail.{kind}": mailer.handle for kind in SUBJECTS}
+    others = [
+        asyncio.create_task(
+            run_queue(
+                engine,
+                f"{worker_id}-ai{n}",
+                QUEUE,
+                {JOB: runner.handle},
+                AI_LEASE_SECONDS,
+                stop,
+            )
+        )
         for n in range(AI_WORKERS)
     ]
+    others.append(
+        asyncio.create_task(
+            run_queue(engine, f"{worker_id}-mail", MAIL_QUEUE, mails, LEASE_SECONDS, stop)
+        )
+    )
     try:
         while not stop.is_set():
             found = False
@@ -121,10 +144,10 @@ async def run(settings: WorkerSettings, stop: asyncio.Event) -> None:
             if not found:
                 await _wait(stop)
     finally:
-        for task in diagnosing:
+        for task in others:
             # A diagnosis that is cut short is marked as failed by the next worker.
             task.cancel()
-        await asyncio.gather(*diagnosing, return_exceptions=True)
+        await asyncio.gather(*others, return_exceptions=True)
         await engine.dispose()
         log.info("worker_stopped", worker_id=worker_id)
 

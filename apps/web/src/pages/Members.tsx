@@ -120,7 +120,7 @@ export function Members() {
   )
   const people = useLoad(load)
   const [editing, setEditing] = useState<string>()
-  const [link, setLink] = useState<{ email: string; url: string }>()
+  const [link, setLink] = useState<{ email: string; url: string; emailed: boolean }>()
 
   return (
     <>
@@ -194,7 +194,10 @@ export function Members() {
                   {link && (
                     <Notice kind="success">
                       <p className="mb-3">
-                        Send this link to {link.email} yourself. It works once, for 7 days, and is not shown again.
+                        {link.emailed
+                          ? `An email is on its way to ${link.email}. If it does not arrive, send this link yourself.`
+                          : `Send this link to ${link.email} yourself.`}{' '}
+                        It works once, for 7 days, and is not shown again.
                       </p>
                       <CopyBox label="Invitation link" value={link.url} />
                     </Notice>
@@ -209,7 +212,7 @@ export function Members() {
                         }),
                       )
                       const url = `${window.location.origin}/invite#${created.token}`
-                      setLink({ email: created.email, url })
+                      setLink({ email: created.email, url, emailed: created.emailed })
                       people.reload()
                     }}
                   >

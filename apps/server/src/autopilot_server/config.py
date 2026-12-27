@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import (
@@ -10,11 +11,16 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+SECRETS = Path("/run/secrets")
+
 
 class Settings(BaseSettings):
     """Settings common to every server process, read from the environment."""
 
-    model_config = SettingsConfigDict(extra="ignore")
+    # Production passes secrets as files, which "docker inspect" does not show.
+    model_config = SettingsConfigDict(
+        extra="ignore", secrets_dir=SECRETS if SECRETS.is_dir() else None
+    )
 
     app_env: Literal["development", "test", "staging", "production"] = "production"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -63,14 +69,23 @@ class ApiSettings(AiSettings):
     # Off until email addresses can be verified. Invitations always work.
     open_registration: bool = False
     registrations_per_hour_per_ip: int = 10
+    # Whether only people with a confirmed address may create organizations.
+    require_verified_email: bool = True
+    # The sender's address. Set it for the worker too. Empty: no email, only links to copy.
+    mail_from: str = ""
+    # Which routes this process serves. "internal" is for our own services alone.
+    api_surface: Literal["all", "public", "internal"] = "all"
 
     @model_validator(mode="after")
-    def know_the_proxies(self) -> Self:
+    def safe_on_the_internet(self) -> Self:
         # A forgotten proxy would give everyone the same address, in limits and in the log.
         if self.trusted_proxies is None and self.app_env in ("staging", "production"):
             raise ValueError("set TRUSTED_PROXIES, or [] when there is no proxy")
         if any(network.prefixlen == 0 for network in self.trusted_proxies or []):
             raise ValueError("TRUSTED_PROXIES must not include every address")
+        if self.api_surface == "all" and self.app_env in ("staging", "production"):
+            # Otherwise one wrong proxy rule would expose the routes that issue tokens.
+            raise ValueError("set API_SURFACE to public or internal")
         return self
 
     @property
@@ -94,6 +109,29 @@ class WorkerSettings(AiSettings):
     mcp_url: str = ""
     worker_service_secret: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
+    # Email. The sender's name is fixed, so this is only the address.
+    mail_from: str = Field(default="", pattern=r"^([^\s<>@]+@[^\s<>@]+)?$")
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    # Where links in emails lead.
+    web_url: str = "http://localhost:5173"
+
+    @model_validator(mode="after")
+    def mail_is_complete_and_encrypted(self) -> Self:
+        self.web_url = self.web_url.rstrip("/")
+        if not self.smtp_host:
+            return self
+        if not self.mail_from:
+            raise ValueError("set MAIL_FROM together with SMTP_HOST")
+        if self.app_env in ("staging", "production"):
+            if self.smtp_security == "none":
+                raise ValueError("SMTP_SECURITY must be starttls or tls")
+            if not self.web_url.startswith("https://"):
+                raise ValueError("WEB_URL must start with https://")
+        return self
 
     @property
     def diagnosis_ready(self) -> bool:

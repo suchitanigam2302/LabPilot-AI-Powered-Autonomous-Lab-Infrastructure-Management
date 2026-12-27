@@ -13,6 +13,7 @@ from autopilot_server import audit
 from autopilot_server.config import ApiSettings, Settings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.organizations import create_invitation, create_organization
+from autopilot_server.security import digest, new_token
 
 SYSTEM = audit.Actor("system", role="operator")
 
@@ -64,6 +65,20 @@ async def reset_mfa(conn: AsyncConnection, email: str) -> str:
     return f"Two-step verification is off for {email}, and every session was signed out."
 
 
+async def reset_password(conn: AsyncConnection, email: str, web_url: str) -> str:
+    token = new_token()
+    changed = await conn.scalar(
+        text("SELECT create_account_link(id, 'password_reset', :hash) FROM users WHERE email = :e"),
+        {"e": email, "hash": digest(token)},
+    )
+    if changed is None:
+        raise SystemExit(f"No active account uses {email}.")
+    return (
+        f"Give this link to {email} yourself. It works once, for one hour:\n"
+        f"{web_url}/reset-password#{token}"
+    )
+
+
 async def run(args: argparse.Namespace) -> str:
     engine = create_engine(Settings())
     try:
@@ -72,6 +87,8 @@ async def run(args: argparse.Namespace) -> str:
                 return await new_organization(conn, args.name, args.admin_email, args.web_url)
             if args.command == "reset-mfa":
                 return await reset_mfa(conn, args.email)
+            if args.command == "reset-password":
+                return await reset_password(conn, args.email, args.web_url)
             return await set_support(conn, args.email, args.command == "add-support")
     finally:
         await engine.dispose()
@@ -106,6 +123,11 @@ def main() -> None:
         ("reset-mfa", "turn off two-step verification after verifying who is asking"),
     ):
         commands.add_parser(name, help=text_).add_argument("email", type=parse_email)
+    reset = commands.add_parser(
+        "reset-password", help="print a reset link after verifying who is asking"
+    )
+    reset.add_argument("email", type=parse_email)
+    reset.add_argument("--web-url", default=os.environ.get("WEB_URL", "http://localhost:5173"))
     args = parser.parse_args()
     if args.command == "openapi":
         print_openapi()

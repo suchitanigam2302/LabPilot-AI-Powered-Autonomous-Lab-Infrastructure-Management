@@ -1,0 +1,12 @@
+# Adds the certificate authority of a managed PostgreSQL, which "?ssl=verify-full" in the
+# database addresses needs. Use it instead of compose.production-db.yaml.
+x-trust: &trust
+  environment: { PGSSLROOTCERT: /etc/database-ca.crt }
+  volumes: ["${DATABASE_CA_FILE:?Download it from the database provider}:/etc/database-ca.crt:ro"]
+
+services:
+  migrate: *trust
+  admin: *trust
+  api: *trust
+  api-internal: *trust
+  worker: *trust

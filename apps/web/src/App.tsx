@@ -18,7 +18,7 @@ import { Labs } from './pages/Labs'
 import { Maintenance, MaintenanceRequest, MaintenanceSettings } from './pages/Maintenance'
 import { Members } from './pages/Members'
 import { OrganizationLayout } from './pages/Organization'
-import { AcceptInvitation, Register, SignIn } from './pages/SignIn'
+import { AcceptInvitation, ForgotPassword, Register, ResetPassword, SignIn, VerifyEmail } from './pages/SignIn'
 import { SupportAccess, SupportRequests } from './pages/Support'
 
 function SignedIn() {
@@ -74,6 +74,9 @@ export function AppRoutes() {
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/register" element={<Register />} />
       <Route path="/invite" element={<AcceptInvitation />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route element={<SignedIn />}>
         <Route element={<Plain />}>
           <Route index element={<Home />} />

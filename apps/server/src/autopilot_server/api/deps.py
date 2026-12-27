@@ -86,6 +86,7 @@ class Session:
     email: str
     display_name: str
     is_support: bool
+    email_verified: bool
     mfa_verified: bool
     recently_authenticated: bool
     token: str
@@ -114,6 +115,7 @@ async def load_session(
                     """
                 SELECT s.id, s.user_id, s.state, u.email, u.display_name,
                     u.platform_role IS NOT DISTINCT FROM 'support' AS is_support,
+                    u.email_verified_at IS NOT NULL AS email_verified,
                     s.mfa_verified_at IS NOT NULL AS mfa_verified,
                     s.reauthenticated_at > now() - make_interval(mins => :reauth)
                         AS recently_authenticated,

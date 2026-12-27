@@ -61,6 +61,10 @@ Paths below `/orgs/{org_id}` are written as `…`. The organization is always ex
 | `POST /api/v1/auth/logout` | signed in | Revoke the session |
 | `POST /api/v1/auth/reauthenticate` | signed in | Confirm the password before a sensitive change |
 | `POST /api/v1/auth/register` | – | Create an account; closed unless `OPEN_REGISTRATION` is on |
+| `POST /api/v1/auth/password/forgot` | – | Send a link by email. Always `202`, whether or not the account exists; `email_unavailable` if no email is set up |
+| `POST /api/v1/auth/password/reset` | link from the email | Choose a new password. Ends every session; two-step verification stays on |
+| `POST /api/v1/auth/email/verify` | link from the email | Confirm the address |
+| `POST /api/v1/me/email/verification` | signed in | Send the confirmation link again |
 | `POST /api/v1/auth/mfa/verify` | password accepted | Finish signing in with a code or recovery code |
 | `POST /api/v1/me/mfa/setup`, `/enable`, `/disable`, `/recovery-codes` | signed in | Manage two-step verification; requires a recent password confirmation |
 | `PUT /api/v1/me/password` | signed in | Change the password and sign out other devices |
@@ -72,7 +76,7 @@ Paths below `/orgs/{org_id}` are written as `…`. The organization is always ex
 | `POST, GET /api/v1/support/requests` | support staff | Ask for access, and see your own requests |
 | `GET, PATCH …` | viewer, org_admin | Read or update organization settings |
 | `GET …/members` | org_admin | List people and roles |
-| `POST …/invitations` | org_admin | Invite a person with a role and scope; the link is shown once |
+| `POST …/invitations` | org_admin | Invite a person with a role and scope; the link is shown once, and also emailed if email is set up (`emailed`) |
 | `GET …/invitations`, `DELETE …/invitations/{id}` | org_admin | List or withdraw open invitations |
 | `GET …/support-access` | org_admin | List support requests |
 | `POST …/support-access/{id}/approve`, `/deny`, `/revoke` | org_admin | Decide on or end support access |
@@ -102,7 +106,7 @@ Turning monitoring off:
 
 A key outside the catalog returns `422`. There is no field for a custom process name. Turning on process monitoring, AI diagnosis, AI clients, maintenance or an action, and turning off the two-person rule, requires a recent password confirmation. Turning any of these features **off** never does, so stopping is always quick.
 
-**Registration.** `OPEN_REGISTRATION` controls whether anyone can create an account and an organization. It is on in local development and **off by default everywhere else**, because email addresses are not verified yet. With it off, people join by invitation, and an operator command creates an organization and invites its first administrator.
+**Registration.** `OPEN_REGISTRATION` controls whether anyone can create an account and an organization. It is on in local development and **off by default everywhere else**, because it has not been reviewed for public use. Where it is on, creating an organization also needs a confirmed address, unless `REQUIRE_VERIFIED_EMAIL` is off. With it off, people join by invitation, and an operator command creates an organization and invites its first administrator.
 
 Raising the daily AI limit also needs a recent password confirmation. Lowering it does not.
 

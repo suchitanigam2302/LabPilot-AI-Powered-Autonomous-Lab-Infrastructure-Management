@@ -185,9 +185,9 @@ Without a configured provider, the web app says that AI diagnosis is not set up.
 ### Phase 7: Pilot and hardening
 
 - One college, starting with one lab in monitoring-only mode
-- Backups with a tested restore, audit export, alerting on the platform itself
-- Email delivery, with address verification and password reset; required before open registration
-- Central cloud deployment with separate staging and production environments
+- Backups with a tested restore (**built and practised locally**, see [OPERATIONS.md](OPERATIONS.md)), audit export, alerting on the platform itself
+- Email delivery, with address verification and password reset (**built**; no real provider tried yet); required before open registration
+- Central deployment with separate staging and production environments (**setup for one server built**; no server exists yet)
 - Organization export and deletion, including a restore that re-applies deletions
 - Agent upgrade procedure using the college's existing deployment tools
 - Penetration test, privacy review and administrator guide
