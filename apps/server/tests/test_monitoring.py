@@ -121,6 +121,10 @@ def test_a_reinstalled_computer_gets_its_record_back(world: Any) -> None:
     new = world.new_device(college.token(lab, max_uses=2, reinstall=True), "DESKTOP-X1")
     new.fingerprint = old.fingerprint
     new.http.headers["X-Agent-Fingerprint"] = old.fingerprint
+    world.sql(
+        "UPDATE computers SET last_seen_at = now() - interval '6 minutes' WHERE id = $1::uuid",
+        old.id,
+    )
     assert new.enroll().status_code == 201
     assert new.id == old.id
     assert code_of(old.heartbeat()) == (401, "credential_revoked")
@@ -141,6 +145,23 @@ def test_a_reinstalled_computer_gets_its_record_back(world: Any) -> None:
     assert fresh.enroll().status_code == 201
     assert fresh.id != old.id
     assert code_of(new.enroll()) == (401, "invalid_enrollment_token")
+
+
+def test_a_working_computer_cannot_be_taken_over(world: Any) -> None:
+    """Two computers with the same identifiers must not take turns with one record."""
+    college = world.college()
+    lab = college.add_lab("A")
+    device = world.device(college, lab)
+    twin = world.new_device(college.token(lab, reinstall=True))
+    twin.fingerprint = device.fingerprint
+    refused = twin.enroll()
+    assert code_of(refused) == (409, "identity_conflict")
+    assert "still working" in refused.json()["detail"]
+    assert device.heartbeat().status_code == 200
+    # Someone who has just switched it off to reinstall it need not wait.
+    assert device.shut_down().status_code == 200
+    assert twin.enroll().status_code == 201
+    assert twin.id == device.id
 
 
 def test_a_reinstall_token_is_limited_to_its_lab(world: Any) -> None:

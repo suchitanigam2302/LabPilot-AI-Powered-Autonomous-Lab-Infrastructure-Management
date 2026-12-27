@@ -18,7 +18,7 @@ from autopilot_contracts import PROTOCOL_VERSION, EnrollRequest, EnrollResponse
 from autopilot_contracts.exchange import default_exchange
 from autopilot_process_catalog import CATALOG
 
-from autopilot_agent import __version__, collectors, identity
+from autopilot_agent import __version__, collectors, hardware, identity
 from autopilot_agent.client import Client, Refused, Unavailable, check_url
 from autopilot_agent.exchange import Exchange
 from autopilot_agent.processes import ProcessReader
@@ -26,6 +26,7 @@ from autopilot_agent.runner import Runner
 from autopilot_agent.shutdown import finish_before_shutdown
 from autopilot_agent.store import Buffer, Identity, default_folder, prepare_folder
 
+log = logging.getLogger("autopilot_agent")
 TOKEN_VARIABLE = "AUTOPILOT_ENROLLMENT_TOKEN"  # noqa: S105 - a variable name
 
 
@@ -64,7 +65,14 @@ def enroll(folder: Path, server: str, *, replace: bool) -> str:
         raise SystemExit("This computer is already enrolled. Use --replace to enroll it again.")
     # Not a command-line option, because other accounts can see those.
     token = os.environ.get(TOKEN_VARIABLE) or getpass.getpass("Enrollment token: ")
-    fingerprint = identity.fingerprint()
+    found = hardware.read() if sys.platform != "win32" else None
+    fingerprint = found.fingerprint() if found else identity.fingerprint()
+    if found and not found.copies_are_noticed:
+        print(
+            "Warning: this computer shows no hardware identifier. If its disk is copied, "
+            "the copy cannot be told apart.",
+            file=sys.stderr,
+        )
     details = identity.inventory()
     reply = Client(server, fingerprint).post(
         "/enroll",
@@ -83,6 +91,8 @@ def enroll(folder: Path, server: str, *, replace: bool) -> str:
         computer_id=reply.computer_id,
         credential=reply.credential,
         org_id=reply.org_id,
+        fingerprint=fingerprint if found else None,
+        hardware=found,
     ).save(folder)
     # Anything kept from an earlier enrollment belongs to that one.
     for name in ("buffer.sqlite3", "buffer.sqlite3-journal"):
@@ -111,8 +121,19 @@ def run(folder: Path, log_file: bool) -> None:
     finished = threading.Event()
     finish_before_shutdown(stop, finished)
     try:
-        client = Client(saved.server_url, identity.fingerprint(), saved.credential)
-        Runner(client, buffer, exchange=Exchange(default_exchange())).run(stop)
+        fingerprint, improved = identity.enrolled_fingerprint(saved)
+
+        def remember() -> None:
+            try:
+                if improved:
+                    improved.save(folder)
+            except OSError as error:
+                # Tried again at the next start.
+                log.warning("cannot save the hardware record: %s", error)
+
+        client = Client(saved.server_url, fingerprint, saved.credential)
+        exchange = Exchange(default_exchange())
+        Runner(client, buffer, exchange=exchange, accepted=remember).run(stop)
     finally:
         buffer.close()
         finished.set()

@@ -2,7 +2,7 @@
 
 Reviewed on 2026-12-26 at commit `7764408`. The text describes that commit.
 
-**Update, 2026-12-27:** C1, C2, C3, C4, C5, C8 and C9 are fixed, each with tests. What remains of them:
+**Update, 2026-12-27:** C1, C2, C3, C4, C5, C8, C9 and R3 are fixed, each with tests. What remains of them:
 
 - **C1:** not yet tried on a real lab computer.
 - **C2:** old agents are accepted but not listed anywhere (M3).
@@ -10,6 +10,7 @@ Reviewed on 2026-12-26 at commit `7764408`. The text describes that commit.
 - **C5:** the web app warns the college, but nothing alerts the platform team yet (SEC4).
 - **C8:** a constant attack from one address can still make it hard to sign in there with a new browser. The limit for one account (SEC7) no longer affects browsers that it used before.
 - **C9:** the maintenance program must be installed again by hand on every reinstalled computer.
+- **R3:** tested with systemd on Ubuntu 22.04 and 24.04 and invented firmware data, not yet on a real Linux laptop. A computer without firmware identifiers gets a new record after a reinstallation. If it also has no built-in network card, a copy of its disk is not noticed.
 
 ## Verdict
 

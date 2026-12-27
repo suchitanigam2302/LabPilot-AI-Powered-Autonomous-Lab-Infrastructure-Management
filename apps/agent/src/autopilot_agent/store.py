@@ -13,6 +13,8 @@ from pathlib import Path
 from autopilot_contracts import MAX_SAMPLE_AGE_HOURS, Sample
 from pydantic import BaseModel
 
+from autopilot_agent.hardware import Hardware
+
 log = logging.getLogger("autopilot_agent")
 
 MAX_BUFFERED = MAX_SAMPLE_AGE_HOURS * 60
@@ -37,6 +39,9 @@ class Identity(BaseModel):
     credential: str
     # Read by the executor's installer. Missing in enrollments made before Phase 3.
     org_id: str | None = None
+    # Linux only: the fingerprint of the enrollment, and what it was enrolled on.
+    fingerprint: str | None = None
+    hardware: Hardware | None = None
 
     @staticmethod
     def path(folder: Path) -> Path:

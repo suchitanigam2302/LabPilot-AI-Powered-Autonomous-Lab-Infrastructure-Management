@@ -245,7 +245,7 @@ Requests are refused with `403 maintenance_disabled` when the maintenance switch
 Every request except `enroll` needs two headers:
 
 - `Authorization: Bearer <device credential>`. The organization and computer come from it, **never from the request body**.
-- `X-Agent-Fingerprint`, the hashed hardware identity. A mismatch returns `409 identity_conflict`.
+- `X-Agent-Fingerprint`, the hashed [hardware identity](ARCHITECTURE.md#52-enrollment). A mismatch returns `409 identity_conflict`.
 
 | Method and path | Success | Limits |
 |---|---|---|
@@ -279,7 +279,7 @@ The models are in [`packages/contracts`](../packages/contracts/src/autopilot_con
 
 Enrolling a fingerprint that is already active in the organization returns `409 identity_conflict`, which prevents a stolen token from silently taking over a computer.
 
-The exception is a token created with `reinstall: true`. If the computer is active in the token's lab, the reply contains its old `computer_id` and a new credential, and the old credential stops working. A computer of another lab is still refused with `409`, and the attempt does not use up the token.
+The exception is a token created with `reinstall: true`. If the computer is active in the token's lab, the reply contains its old `computer_id` and a new credential, and the old credential stops working. A computer of another lab, or one that reported in the last 5 minutes without shutting down, is still refused with `409`. A refused attempt does not use up the token.
 
 ### Heartbeat
 

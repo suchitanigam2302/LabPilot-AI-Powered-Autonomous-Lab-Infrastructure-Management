@@ -2,6 +2,7 @@
 
 import ctypes
 import hashlib
+import logging
 import os
 import platform
 import re
@@ -11,6 +12,11 @@ from pathlib import Path
 
 import psutil
 from autopilot_contracts import Inventory, OsFamily
+
+from autopilot_agent import hardware
+from autopilot_agent.store import Identity
+
+log = logging.getLogger("autopilot_agent")
 
 _PLACEHOLDER_IDS = {
     b"\x00" * 16,
@@ -64,9 +70,8 @@ def _windows_hardware_id() -> str:
         return f"machine:{winreg.QueryValueEx(key, 'MachineGuid')[0]}"
 
 
-def _linux_hardware_id() -> str:
-    # The SMBIOS ID needs root on Linux, so use built-in network cards. USB
-    # adapters are skipped because they move between computers.
+def _old_linux_hardware_id() -> str:
+    """How agents before R3 were identified. Used only until the server has confirmed one."""
     addresses = []
     for card in Path("/sys/class/net").glob("*"):
         device = os.path.realpath(card / "device")
@@ -82,8 +87,38 @@ def _linux_hardware_id() -> str:
 
 def fingerprint() -> str:
     """A hash that differs between computers, even when their disks are identical."""
-    hardware = _windows_hardware_id() if sys.platform == "win32" else _linux_hardware_id()
-    return "sha256:" + hashlib.sha256(f"autopilot-fingerprint-v1|{hardware}".encode()).hexdigest()
+    if sys.platform != "win32":
+        return hardware.read().fingerprint()
+    return _first_version(_windows_hardware_id())
+
+
+def _first_version(hardware_id: str) -> str:
+    text = f"autopilot-fingerprint-v1|{hardware_id}"
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def enrolled_fingerprint(saved: Identity) -> tuple[str, Identity | None]:
+    """The fingerprint to use, and what to save once the server has accepted it.
+
+    A Linux computer keeps the fingerprint that it enrolled with while it is
+    recognisably the same one. With a copied disk it sends its own, so the
+    server refuses the copy.
+    """
+    if sys.platform == "win32":
+        return fingerprint(), None
+    now = hardware.read()
+    if saved.fingerprint is None or saved.hardware is None:
+        old = _first_version(_old_linux_hardware_id())
+        return old, saved.model_copy(update={"fingerprint": old, "hardware": now})
+    if saved.hardware.firmware and not now.firmware:
+        log.warning("the firmware's identifiers cannot be read; was the service file changed?")
+    if not saved.hardware.same_computer(now):
+        log.warning("this is not the computer that was enrolled; was its disk copied?")
+        return now.fingerprint(), None
+    known = saved.hardware.updated(now)
+    if known == saved.hardware:
+        return saved.fingerprint, None
+    return saved.fingerprint, saved.model_copy(update={"hardware": known})
 
 
 def os_version() -> str:

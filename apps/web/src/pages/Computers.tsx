@@ -89,7 +89,7 @@ function Enrollment({ labs }: { labs: Lab[] }) {
               <span className="text-sm font-medium">Also accept reinstalled computers</span>
               <span className="block text-sm text-slate-600">
                 For computers of this lab that were set up again from an image. They keep their name and history. Keep
-                this token safe: it can replace the access of a computer that is still working.
+                this token safe: it can take over the record of a computer that is switched off.
               </span>
             </span>
           </label>

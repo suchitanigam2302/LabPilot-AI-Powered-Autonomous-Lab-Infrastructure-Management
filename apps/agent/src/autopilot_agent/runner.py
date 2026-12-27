@@ -78,6 +78,7 @@ class Runner:
         monotonic: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         jitter: Callable[[float, float], float] = random.uniform,
+        accepted: Callable[[], None] | None = None,
     ) -> None:
         self._client = client
         self._buffer = buffer
@@ -86,6 +87,8 @@ class Runner:
         self._monotonic = monotonic
         self._wall_clock = wall_clock
         self._jitter = jitter
+        # Called once, when the server has accepted this computer.
+        self._accepted = accepted
         self._settings = buffer.load_settings()
         # Lab clocks are often wrong, so samples use the server's time.
         self._offset = timedelta()
@@ -168,6 +171,9 @@ class Runner:
             HeartbeatResponse,
         )
         finished = self._wall_clock()
+        if self._accepted:
+            self._accepted()
+            self._accepted = None
         self._offset = reply.server_time - (started + (finished - started) / 2)
         if not reply.monitoring_enabled:
             self._buffer.clear()

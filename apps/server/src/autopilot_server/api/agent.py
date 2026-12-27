@@ -268,7 +268,8 @@ async def _take_back(
     old = (
         await conn.execute(
             text(
-                "SELECT id, lab_id, hostname FROM computers "
+                "SELECT id, lab_id, hostname, shut_down_at IS NULL "
+                "AND last_seen_at > now() - interval '5 minutes' AS working FROM computers "
                 "WHERE fingerprint_hash = :fingerprint AND status = 'active' FOR UPDATE"
             ),
             {"fingerprint": values["fingerprint_hash"]},
@@ -279,6 +280,14 @@ async def _take_back(
     if old.lab_id != token.lab_id:
         raise ApiError(
             409, "identity_conflict", "This computer belongs to another lab. Use that lab's token."
+        )
+    if old.working:
+        # A different computer with the same identifiers, or a stolen token.
+        raise ApiError(
+            409,
+            "identity_conflict",
+            "A computer with this identity is still working. If this is the reinstalled one, "
+            "try again in 5 minutes.",
         )
     actor = replace(actor, id=old.id)
     for statement in (

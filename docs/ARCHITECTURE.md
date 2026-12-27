@@ -255,11 +255,28 @@ The device credential is a random 256-bit value. The server stores only its hash
 
 - Install the agent in the image **unenrolled**, and supply the token at first boot.
 - The agent sends a hashed hardware fingerprint with **every request**. A mismatch returns `409 identity_conflict`: the copy is refused, the original keeps working, and the administrator sees a critical finding for 24 hours.
-- Windows uses the SMBIOS system ID. Linux uses the addresses of built-in network cards, because the SMBIOS ID needs root there. Replacing that hardware means enrolling again.
+- Windows uses the SMBIOS system ID. Linux is described below. Replacing the mainboard means enrolling again.
+- The server receives only the SHA-256 hash, never an identifier.
+
+**Identity on Linux.** The firmware's system ID and serial numbers identify the computer. Only root may read them, and the agent never runs as root. So systemd reads them at each start and passes them to this service alone (`LoadCredential`, systemd 247 or later). The installer does the same for the enrollment.
+
+| Available | Fingerprint made from | After a reinstallation | Copied disk |
+|---|---|---|---|
+| Firmware identifiers | Those alone | Same computer | Refused |
+| Only built-in network cards | Machine ID and the cards' factory addresses | New record; retire the old one | Refused |
+| Neither, as in some virtual machines | Machine ID | New record; retire the old one | **Not noticed**; the agent warns at enrollment |
+
+- The address that a card uses at the moment is never read, so randomised Wi-Fi addresses change nothing. USB adapters are ignored.
+- Identifiers that many computers share, such as `To be filled by O.E.M.`, count as missing. The serial numbers are used together with the system ID, because some makers give many computers the same ID.
+- The fingerprint is decided once, at enrollment, and saved with hashes of the hardware. At each start the agent compares the hardware with that record. Firmware identifiers decide if both sides have one. Otherwise one known network card is enough, and new cards are remembered.
+- If the hardware is not the recorded one, the agent sends the fingerprint of the computer it is on. The server then refuses it as a copy.
+- Computers enrolled by an older agent keep their fingerprint. The new record is saved only after the server has accepted them once.
+- The hash of a serial number could be guessed by trying many. It says no more than the number on the case, and a system ID is too long to guess.
 
 **Reinstalled computers.** A lab that is set up again from an image has the same hardware, so its fingerprints are already known. An ordinary token is refused with `409`, because otherwise a stolen one could take over a working computer. For this case an administrator of the lab creates a token that also accepts reinstalled computers.
 
 - It replaces the credential only of computers that are already in the token's lab. It also enrolls new ones.
+- A computer that reported in the last 5 minutes and was not shut down keeps its record. So a second computer with the same identifiers, or a stolen token, cannot take over a working one.
 - The computer keeps its record, name and history. What described the old system is cleared: the inventory, open findings and the maintenance program. Requests that the computer had not received are cancelled.
 - Creating it needs a recent password, because it is more powerful than an ordinary token. Each use writes `computer.reinstalled` to the audit log.
 - The executor must be installed again, as on a new computer.

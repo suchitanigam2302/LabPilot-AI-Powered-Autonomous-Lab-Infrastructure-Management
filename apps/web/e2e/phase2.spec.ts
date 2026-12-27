@@ -55,6 +55,7 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
   }
   await page.getByLabel('Name', { exact: true }).fill('Front desk')
   await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('heading', { name: 'Front desk' })).toBeVisible()
   await page.getByRole('link', { name: 'Diagnostic report' }).click()
   await expect(page.getByRole('heading', { name: 'Diagnostic report: Front desk' })).toBeVisible()
   await expect(page.getByText('Move large course files to shared storage.')).toBeVisible()
@@ -63,7 +64,18 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
     await page.screenshot({ path: `${process.env.SCREENSHOTS}/report.png`, fullPage: true })
   }
 
-  // The lab is set up again from an image. The computers keep their records.
+  // The lab is set up again from an image, which takes a while. The computers keep their records.
+  const orgId = page.url().split('/orgs/')[1]?.split('/')[0] ?? ''
+  expect(orgId).toMatch(/^[0-9a-f-]{36}$/)
+  const sql = `UPDATE computers SET last_seen_at = now() - interval '20 minutes' WHERE org_id = '${orgId}'`
+  execFileSync(
+    'docker',
+    ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'autopilot', '-c', sql],
+    {
+      cwd: '../..',
+      stdio: 'pipe',
+    },
+  )
   await menu(page, 'Computers').click()
   await page.getByLabel('Number of computers').fill('6')
   await page.getByRole('checkbox', { name: /Also accept reinstalled computers/ }).check()

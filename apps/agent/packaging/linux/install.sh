@@ -18,7 +18,17 @@ python3 -m venv --clear /opt/autopilot-agent
 install -m 0644 "$here/autopilot-agent.service" /etc/systemd/system/autopilot-agent.service
 
 if [ ! -f /var/lib/autopilot-agent/identity.json ]; then
-  setpriv --reuid autopilot-agent --regid autopilot-agent --clear-groups \
+  # The same identifiers that systemd passes to the service. Kept in memory, for a moment.
+  hardware=$(mktemp -d -p /run)
+  trap 'rm -rf "$hardware"' EXIT
+  trap 'exit 1' HUP INT TERM
+  for name in product_uuid product_serial board_serial; do
+    cat "/sys/class/dmi/id/$name" >"$hardware/$name" 2>/dev/null || :
+  done
+  chmod 0400 "$hardware"/*
+  chown -R autopilot-agent: "$hardware"
+  CREDENTIALS_DIRECTORY=$hardware \
+    setpriv --reuid autopilot-agent --regid autopilot-agent --clear-groups \
     /opt/autopilot-agent/bin/autopilot-agent enroll --server "$server"
 fi
 systemctl daemon-reload
