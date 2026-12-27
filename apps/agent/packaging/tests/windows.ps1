@@ -22,6 +22,12 @@ function Confirm-That([string] $What, [scriptblock] $Test, [int] $Seconds = 0) {
         Start-Sleep 1
     }
     Get-Content "$data\agent.log" -Tail 30 -ErrorAction SilentlyContinue | Write-Host
+    if ($env:GITHUB_ACTIONS) {
+        # Shown on the run's page, because the log needs a sign-in.
+        $left = @(Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 3 -ExpandProperty Name) -join ', '
+        $last = @(Get-Content $seen -Tail 3 -ErrorAction SilentlyContinue) -join ', '
+        Write-Host "::error::FAILED: $What. Installer: $code. Service: $((Get-Agent).State). Last requests: $last. Files: $left"
+    }
     throw "FAILED: $What"
 }
 function Invoke-Installer([string] $Name, [string[]] $Arguments) {
