@@ -39,6 +39,7 @@ from autopilot_server.api.deps import SAFE_METHODS, Public
 from autopilot_server.api.errors import ApiError, problem
 from autopilot_server.config import ApiSettings
 from autopilot_server.db.engine import create_engine
+from autopilot_server.error_reports import ErrorReporter
 from autopilot_server.logging import configure_logging
 from autopilot_server.security import BrowserMark, SecretBox
 from autopilot_server.throttle import SLOW_SECONDS, TooManyAttempts
@@ -65,10 +66,15 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     settings = settings or ApiSettings()
     configure_logging(settings.log_level)
     engine = create_engine(settings)
+    errors = ErrorReporter("api")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        reporting = asyncio.create_task(errors.run(engine))
         yield
+        reporting.cancel()
+        await asyncio.gather(reporting, return_exceptions=True)
+        await errors.flush(engine)
         await engine.dispose()
 
     show_docs = settings.app_env == "development"
@@ -120,8 +126,9 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
                     response = problem(request, 403, "origin_not_allowed")
                 else:
                     response = await call_next(request)
-            except Exception:
+            except Exception as error:
                 log.exception("unhandled_error")
+                errors.add(error, request_id)
                 response = problem(request, 500, "internal_error")
             log.info(
                 "request",
@@ -142,8 +149,9 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         )
 
     @app.exception_handler(PoolTimeout)
-    async def busy(request: Request, _: PoolTimeout) -> JSONResponse:
+    async def busy(request: Request, error: PoolTimeout) -> JSONResponse:
         log.warning("connection_pool_full")
+        errors.add(error, request.state.request_id)
         response = problem(request, 503, "busy", detail="The server is busy. Try again shortly.")
         response.headers["Retry-After"] = "5"
         return response

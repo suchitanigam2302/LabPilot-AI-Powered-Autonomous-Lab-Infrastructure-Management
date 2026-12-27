@@ -11,6 +11,7 @@ For the person who installs and looks after the server. It covers a small, monit
 | `proxy` | HTTPS, security headers, the web app's files | Yes, ports 80 and 443 |
 | `api` (two) | Web app and agents | Only `/api`, `/agent` and `/readyz`, through the proxy |
 | `worker` | Alerts, summaries, email | No |
+| `watch` | Emails you when LabPilot itself has a problem | No |
 | `postgres`, `backup` | Database and its daily backup, unless you use a managed database | No |
 | `api-internal`, `mcp` | Only with `--profile ai` | No |
 
@@ -59,6 +60,8 @@ nano .env.production
 | `SITE_ADDRESS`, `WEB_URL` | Your host name, and the same with `https://` |
 | `VERSION` | A name for this release, such as the date `2027-01-15` |
 | `BACKUP_RECIPIENT` | The public key from step 1. With a managed database it stays empty |
+| `ALERT_EMAILS` | Who is told when LabPilot itself has a problem, separated by commas. Use a mailbox that does not depend on this server |
+| `HEARTBEAT_URL` | See [An outside alarm](#an-outside-alarm). Optional, but without it a lost server goes unnoticed |
 | `MAIL_FROM`, `SMTP_*` | From your email provider. `SMTP_SECURITY` is `starttls` (usually port 587) or `tls` (usually 465) |
 
 The passwords in the file are random already. Copy `APP_SECRET_KEY` to your safe place: **after a restore without it, nobody with two-step verification can sign in.** The file can be read only by its owner. Never commit it or send it by email.
@@ -85,7 +88,7 @@ alias labpilot="docker compose --env-file .env.production \
    ```
 
 2. In the three `…_DATABASE_URL` settings, change `postgres:5432` to your host and port, and add `?ssl=verify-full` at the end.
-3. Download the provider's certificate authority file, and enter its path as `DATABASE_CA_FILE`, for example `./database-ca.crt`.
+3. Download the provider's certificate authority file, and enter its path as `DATABASE_CA_FILE`, for example `./database-ca.crt`. Enter the size you rented, in GB, as `DATABASE_SIZE_LIMIT_GB`.
 4. Turn on point-in-time recovery, and practise one restore with the provider's own tools.
 
 ```sh
@@ -110,12 +113,50 @@ Then check:
 - `https://<your host>` opens without a certificate warning.
 - "Forgot your password?" sends an email that arrives, and not as spam.
 - `labpilot ps` shows every service as healthy. With your own database, that includes the first backup.
+- `labpilot stop api` for three minutes, then `labpilot start api`: an alert arrives, and about five minutes after the restart a second one says that it is over.
 
 ## Every day
 
 - **Copy the backup folder to another place**, such as object storage with another provider, by a scheduled job. Until you do, a lost server loses the backups too. They are encrypted already.
-- Nothing alerts you yet when the platform itself has a problem ([SEC4](PRODUCTION_REVIEW.md)). Let an external service check `https://<your host>/readyz` each minute, and look at `labpilot ps` each day. `/readyz` does not notice a stopped worker or a failed backup.
 - `labpilot logs --since 1h worker` shows the log. Failed emails appear there as failed jobs of kind `mail.…`.
+
+## When you get an alert
+
+The `watch` service checks the platform every minute. It sends an email when a problem was there twice in a row, again every 24 hours while it lasts, and once when it was gone for five minutes. It sends emails itself, so it also works when the worker or the database is down. Its emails contain only totals, never names of colleges, computers or people.
+
+It remembers open problems only while it runs. After it restarts, for example with a new version, it reports a lasting problem again, but does not say that an earlier one is over. `admin status` shows the present state.
+
+First look at the overview, which also lists recent unexpected errors:
+
+```sh
+labpilot ps
+labpilot run --rm admin status
+```
+
+| Alert | When | What to do |
+|---|---|---|
+| The API does not answer | No good answer from `/readyz` | `labpilot logs --since 15m api`, then `labpilot restart api` |
+| The database does not answer | No connection within 10 seconds | `labpilot logs --since 15m postgres`, or the provider's status page |
+| The worker has stopped | No sign of life for 5 minutes | `labpilot logs --since 15m worker`, then `labpilot restart worker` |
+| Work is waiting too long | A job is more than 10 minutes late | The same. If only emails wait, check the email provider |
+| Background jobs fail | 3 or more given up within an hour | Look for `"job_failed"` and `"mail_failed"` in the worker's log |
+| Computers are not being checked | A college was last checked more than 5 minutes ago | The same. Meanwhile, its staff see "Checks delayed" |
+| Many computers went silent together | At least 10, and half of those seen within the last hour | One college only: ask whether its power or network is down. Several: check the domain, the certificate and the server's network |
+| Unexpected errors | 5 or more within 15 minutes | Find the reference from `admin status` in the log, and report it to the developers |
+| There is no recent backup | More than 26 hours | `labpilot logs backup`. Often the disk is full or the folder has the wrong owner |
+| The server's disk is almost full | Less than 10% is free | Remove old images with `docker image prune`, then look for large files |
+| The database is almost full | 80% of `DATABASE_SIZE_LIMIT_GB` | Enlarge it at the provider |
+
+An error report contains only the type of the error, its place in our code, a count and the reference. The log on the server has the full message, **which can contain personal data**. Remove such data before you pass a log on.
+
+### An outside alarm
+
+If the whole server is lost, `watch` is lost too. An outside service must notice that:
+
+1. Create a check at a service that expects regular calls ("heartbeat" or "cron monitoring") and raises the alarm when they stop. Set it to one call a minute, with five minutes of patience.
+2. Enter its address as `HEARTBEAT_URL` and run `labpilot up --detach --wait`.
+
+The call contains nothing about your platform. It is also left out while a problem exists that could not be emailed, so a broken email account is noticed too. In addition, let an outside service open `https://<your host>/readyz` every minute. Only that notices a wrong DNS entry, an expired certificate or a stopped proxy.
 
 ## Install a new version
 

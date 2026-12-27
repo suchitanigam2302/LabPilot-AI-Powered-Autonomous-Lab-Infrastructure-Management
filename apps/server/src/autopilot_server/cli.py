@@ -14,6 +14,7 @@ from autopilot_server.config import ApiSettings, Settings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.organizations import create_invitation, create_organization
 from autopilot_server.security import digest, new_token
+from autopilot_server.watch.checks import GB, TITLES, ago, database_problems, read_status
 
 SYSTEM = audit.Actor("system", role="operator")
 
@@ -79,12 +80,44 @@ async def reset_password(conn: AsyncConnection, email: str, web_url: str) -> str
     )
 
 
+async def platform_status(conn: AsyncConnection) -> str:
+    """For the platform team. Backups are listed, because only the watch knows who makes them."""
+    status = await read_status(conn)
+    problems = database_problems(status)
+    lines = [f"PROBLEM: {TITLES[key]}. {detail}" for key, detail in problems.items()]
+    lines += [
+        f"Worker last alive: {ago(status.worker_seconds)}",
+        f"Last backup by our own service: {ago(status.backup_seconds)}",
+        f"Computers seen within an hour: {status.computers}, now silent: {status.silent}",
+        f"Database: {status.database_bytes / GB:.2f} GB",
+        "Unexpected errors of the last 7 days, newest first:",
+    ]
+    rows = await conn.execute(
+        text(
+            """
+            SELECT component, kind, place, sum(count) AS count, max(period) AS period,
+                (array_agg(last_reference ORDER BY period DESC))[1] AS reference
+            FROM error_reports WHERE period > now() - interval '7 days'
+            GROUP BY component, kind, place ORDER BY max(period) DESC LIMIT 20
+            """
+        )
+    )
+    lines += [
+        f"  {r.period:%Y-%m-%d %H:%M} UTC  {r.count}x {r.component} {r.kind} at {r.place}, "
+        f"log reference {r.reference}"
+        for r in rows
+    ]
+    return "\n".join(lines)
+
+
 async def run(args: argparse.Namespace) -> str:
     engine = create_engine(Settings())
     try:
         async with engine.begin() as conn:
             if args.command == "create-organization":
                 return await new_organization(conn, args.name, args.admin_email, args.web_url)
+            if args.command == "status":
+                return await platform_status(conn)
             if args.command == "reset-mfa":
                 return await reset_mfa(conn, args.email)
             if args.command == "reset-password":
@@ -113,6 +146,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="AI Lab Autopilot operator commands")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("openapi", help="print the API description")
+    commands.add_parser("status", help="show whether the platform is well, and recent errors")
     create = commands.add_parser("create-organization", help="create and invite an administrator")
     create.add_argument("--name", required=True)
     create.add_argument("--admin-email", required=True, type=parse_email)

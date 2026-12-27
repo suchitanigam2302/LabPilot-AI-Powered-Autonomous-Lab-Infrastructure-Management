@@ -97,7 +97,7 @@ services:
   # Two, so that one can fail or restart unnoticed. Limits in memory count per container.
   api:
     <<: *api
-    networks: [edge, data]
+    networks: [edge, data, watch]
     deploy: { replicas: 2 }
 
   worker:
@@ -129,6 +129,39 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+      start_interval: 2s
+
+  # Emails the platform team when LabPilot itself has a problem. Apart from the worker,
+  # because a stopped worker cannot report itself.
+  watch:
+    <<: *server
+    command: python -m autopilot_server.watch
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      API_URL: http://api:8000
+      ALERT_EMAILS: ${ALERT_EMAILS:-}
+      DATABASE_SIZE_LIMIT_GB: ${DATABASE_SIZE_LIMIT_GB:-}
+      WATCH_SECONDS: ${WATCH_SECONDS:-60}
+      WEB_URL: ${WEB_URL:?}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+    secrets:
+      - { <<: *secret, source: worker_database_url, target: database_url }
+      - { <<: *secret, source: smtp_password }
+      - { <<: *secret, source: heartbeat_url }
+    # Not in "edge", where the API believes what is said about a visitor's address.
+    networks: [data, watch]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "autopilot_server.watch", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
       start_interval: 2s
 
   # The two services that AI needs. No proxy can reach them.
@@ -168,6 +201,7 @@ networks:
     ipam: { config: [{ subnet: "${EDGE_SUBNET:-10.213.47.0/24}" }] }
   data:
   internal:
+  watch:
 
 volumes:
   proxy-data:
@@ -182,4 +216,5 @@ secrets:
   mcp_service_secret: { environment: MCP_SERVICE_SECRET }
   worker_service_secret: { environment: WORKER_SERVICE_SECRET }
   smtp_password: { environment: SMTP_PASSWORD }
+  heartbeat_url: { environment: HEARTBEAT_URL }
   gemini_api_key: { environment: GEMINI_API_KEY }

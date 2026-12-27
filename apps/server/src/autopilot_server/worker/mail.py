@@ -2,10 +2,8 @@
 
 import asyncio
 import smtplib
-import ssl
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from email.message import EmailMessage
-from email.utils import formataddr, formatdate, make_msgid
 from uuid import UUID
 
 import structlog
@@ -16,11 +14,9 @@ from autopilot_server.config import WorkerSettings
 from autopilot_server.db import jobs
 from autopilot_server.db.context import set_organization
 from autopilot_server.security import digest, new_token
+from autopilot_server.smtp import PRODUCT, Send, deliver, write
 
 log = structlog.stdlib.get_logger(__name__)
-PRODUCT = "AI Lab Autopilot"
-TIMEOUT_SECONDS = 15
-Send = Callable[[WorkerSettings, EmailMessage], None]
 
 SUBJECTS: Mapping[str, str] = {
     "password_reset": f"Reset your {PRODUCT} password",
@@ -70,33 +66,8 @@ class MailFailed(Exception):
     """Carries only a short reason, because SMTP errors contain addresses."""
 
 
-def deliver(settings: WorkerSettings, message: EmailMessage) -> None:
-    host, port = settings.smtp_host, settings.smtp_port
-    server: smtplib.SMTP
-    if settings.smtp_security == "tls":
-        context = ssl.create_default_context()
-        server = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT_SECONDS, context=context)
-    else:
-        server = smtplib.SMTP(host, port, timeout=TIMEOUT_SECONDS)
-    with server:
-        if settings.smtp_security == "starttls":
-            server.starttls(context=ssl.create_default_context())
-        if settings.smtp_username:
-            server.login(settings.smtp_username, settings.smtp_password.get_secret_value())
-        server.send_message(message)
-
-
 def compose(settings: WorkerSettings, kind: str, to: str, **values: str) -> EmailMessage:
-    message = EmailMessage()
-    message["Subject"] = SUBJECTS[kind]
-    message["From"] = formataddr((PRODUCT, settings.mail_from))
-    message["To"] = to
-    message["Date"] = formatdate()
-    message["Message-ID"] = make_msgid(domain=settings.mail_from.rpartition("@")[2])
-    # Asks mail servers not to answer with "I am on holiday".
-    message["Auto-Submitted"] = "auto-generated"
-    message.set_content(TEXTS[kind].format(**values))
-    return message
+    return write(settings, to, SUBJECTS[kind], TEXTS[kind].format(**values))
 
 
 class Mailer:

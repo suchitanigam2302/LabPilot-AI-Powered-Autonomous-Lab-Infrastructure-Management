@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 from autopilot_server import cli
 from autopilot_server.api.main import create_app
-from autopilot_server.config import WorkerSettings
+from autopilot_server.config import MailSettings, WorkerSettings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.mail import QUEUE
 from autopilot_server.worker.mail import SUBJECTS, Mailer
@@ -44,7 +44,7 @@ class Post:
         }
         return WorkerSettings(**(values | changes))
 
-    def send(self, _: WorkerSettings, message: EmailMessage) -> None:
+    def send(self, _: MailSettings, message: EmailMessage) -> None:
         if self.failure:
             raise self.failure
         self.sent.append(message)

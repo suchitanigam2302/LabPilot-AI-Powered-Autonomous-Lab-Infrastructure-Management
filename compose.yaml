@@ -135,6 +135,34 @@ services:
       watch:
         - { action: sync+restart, path: apps/server/src, target: /app/apps/server/src }
 
+  # Tells the platform team when LabPilot itself has a problem. Here, into the mailbox.
+  watch:
+    <<: *server
+    command: python -m autopilot_server.watch
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql://app_worker:${APP_WORKER_PASSWORD}@postgres:5432/autopilot
+      API_URL: http://api:8000
+      ALERT_EMAILS: platform-team@example.com
+      MAIL_FROM: *mail-from
+      SMTP_HOST: mailbox
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: none
+    networks: [data, app]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-m", "autopilot_server.watch", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    develop:
+      watch:
+        - { action: sync+restart, path: apps/server/src, target: /app/apps/server/src }
+
   # Catches every email and shows it at http://localhost:8025. Nothing is really sent.
   mailbox:
     <<: *hardening

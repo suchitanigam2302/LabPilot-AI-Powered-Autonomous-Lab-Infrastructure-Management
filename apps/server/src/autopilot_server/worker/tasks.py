@@ -74,6 +74,18 @@ async def clean_up(engine: AsyncEngine, _: jobs.Job) -> None:
         await conn.execute(text("SELECT delete_finished_jobs()"))
     async with engine.begin() as conn:
         await conn.execute(text("SELECT clear_old_ai_data()"))
+    async with engine.begin() as conn:
+        await conn.execute(text("SELECT delete_old_error_reports()"))
+
+
+async def mark_alive(conn: AsyncConnection) -> None:
+    """For the watching process, which notices when this stops."""
+    await conn.execute(
+        text(
+            "INSERT INTO platform_marks (name) VALUES ('worker') "
+            "ON CONFLICT (name) DO UPDATE SET marked_at = now()"
+        )
+    )
 
 
 HANDLERS: Mapping[str, Callable[[AsyncEngine, jobs.Job], Awaitable[None]]] = {
@@ -87,7 +99,9 @@ HANDLERS: Mapping[str, Callable[[AsyncEngine, jobs.Job], Awaitable[None]]] = {
 class Scheduler:
     """Queues each recurring task when it is due."""
 
+    ALIVE = "alive"
     EVERY_SECONDS: Mapping[str, int] = {
+        ALIVE: 60,
         "metrics.clean_up": 3600,
         "metrics.roll_up": 3600,
         # Findings first: rules about services build on them.
@@ -109,6 +123,9 @@ class Scheduler:
 
     @staticmethod
     async def enqueue(conn: AsyncConnection, kind: str) -> None:
+        if kind == Scheduler.ALIVE:
+            await mark_alive(conn)
+            return
         if kind == "metrics.clean_up":
             await jobs.enqueue(conn, kind=kind, dedupe_key=kind)
             return

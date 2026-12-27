@@ -32,6 +32,9 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  watch:
+    environment: { EXPECT_BACKUPS: "true" }
+
   backup: &backup
     image: ai-lab-autopilot/backup:${VERSION:-local}
     build: { context: ., dockerfile: infra/docker/backup.Dockerfile }

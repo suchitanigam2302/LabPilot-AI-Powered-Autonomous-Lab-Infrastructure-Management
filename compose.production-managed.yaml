@@ -10,3 +10,4 @@ services:
   api: *trust
   api-internal: *trust
   worker: *trust
+  watch: *trust

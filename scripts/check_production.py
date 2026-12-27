@@ -49,6 +49,7 @@ class Stack:
             "HTTPS_PORT": "18443",
             "EDGE_SUBNET": "10.213.48.0/24",
             "BACKUP_DIR": self.backups.as_posix(),
+            "WATCH_SECONDS": "2",
         }
         self.write()
 
@@ -169,6 +170,32 @@ def check_failures(stack: Stack, web: Browser) -> None:
     check("one API container can fail unnoticed", set(answers) == {200}, answers)
 
 
+def check_watch(stack: Stack) -> None:
+    status = stack.compose("run", "--rm", "-T", "admin", "status")
+    check("the platform reports itself well", "PROBLEM" not in status, status)
+    check("it knows of the backup", "backup by our own service: 0 minutes" in status, status)
+    # Rounds are 2 s here, not 60, so services that are still starting are reported at first.
+    before = stack.compose("logs", "--no-color", "watch")
+    started, ended = (
+        before.count(f'"{e}"') for e in ("platform_problem", "platform_problem_ended")
+    )
+    check("nothing alarms the team without a reason", started == ended, before)
+
+    stack.compose("stop", "worker")
+    # Stands in for waiting five minutes.
+    stack.compose(
+        "exec", "-T", "postgres", "psql", "-U", "postgres", "autopilot", "-c",
+        "UPDATE platform_marks SET marked_at = now() - interval '6 minutes' WHERE name = 'worker'",
+    )  # fmt: skip
+    for _ in range(20):
+        log = stack.compose("logs", "--no-color", "watch").removeprefix(before)
+        if '"check": "worker"' in log:
+            break
+        time.sleep(1)
+    check("a stopped worker is noticed", '"check": "worker"' in log, log)
+    stack.compose("start", "worker")
+
+
 def check_secrets(stack: Stack) -> None:
     for container in stack.compose("ps", "--all", "--quiet").split():
         seen = subprocess.run(  # noqa: S603
@@ -245,6 +272,7 @@ def main() -> None:
             check_sign_in(stack, web)
             check_secrets(stack)
             check_backup(stack, key)
+            check_watch(stack)
             if "--browser" in sys.argv:
                 check_browser(stack)
             check_failures(stack, web)

@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import Literal, Self
 
@@ -102,13 +103,9 @@ class ApiSettings(AiSettings):
         return "__Host-session" if self.secure_cookies else "session"
 
 
-class WorkerSettings(AiSettings):
-    """Adds what AI diagnosis needs. Monitoring works without any of it."""
+class MailSettings(Settings):
+    """How to send email."""
 
-    api_url: str = ""
-    mcp_url: str = ""
-    worker_service_secret: SecretStr = SecretStr("")
-    gemini_api_key: SecretStr = SecretStr("")
     # Email. The sender's name is fixed, so this is only the address.
     mail_from: str = Field(default="", pattern=r"^([^\s<>@]+@[^\s<>@]+)?$")
     smtp_host: str = ""
@@ -133,6 +130,15 @@ class WorkerSettings(AiSettings):
                 raise ValueError("WEB_URL must start with https://")
         return self
 
+
+class WorkerSettings(AiSettings, MailSettings):
+    """Adds what AI diagnosis needs. Monitoring works without any of it."""
+
+    api_url: str = ""
+    mcp_url: str = ""
+    worker_service_secret: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+
     @property
     def diagnosis_ready(self) -> bool:
         """Whether every part is set. If not, diagnoses fail with a clear reason."""
@@ -143,6 +149,39 @@ class WorkerSettings(AiSettings):
             and bool(self.api_url and self.mcp_url)
             and len(self.worker_service_secret.get_secret_value()) >= 32
         )
+
+
+class WatchSettings(MailSettings):
+    """Adds what the process needs that watches the platform itself."""
+
+    # Who is told about problems, separated by commas. Empty: only the log.
+    alert_emails: str = ""
+    # Called after every round, so that an outside service notices when they stop.
+    heartbeat_url: SecretStr = SecretStr("")
+    api_url: str = ""
+    watch_seconds: int = Field(default=60, ge=1, le=120)
+    # Only where our own service makes the backups.
+    expect_backups: bool = False
+    # The size of a managed database. Without it, only the server's disk is watched.
+    database_size_limit_gb: float | None = Field(default=None, gt=0)
+
+    @field_validator("database_size_limit_gb", mode="before")
+    @classmethod
+    def empty_means_unknown(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def can_reach_someone(self) -> Self:
+        for address in self.recipients:
+            if not re.fullmatch(r"[^\s<>@]+@[^\s<>@]+", address):
+                raise ValueError("ALERT_EMAILS must be addresses, separated by commas")
+        if self.recipients and not self.smtp_host:
+            raise ValueError("set SMTP_HOST together with ALERT_EMAILS")
+        return self
+
+    @property
+    def recipients(self) -> list[str]:
+        return [address.strip() for address in self.alert_emails.split(",") if address.strip()]
 
 
 class DispatcherSettings(Settings):

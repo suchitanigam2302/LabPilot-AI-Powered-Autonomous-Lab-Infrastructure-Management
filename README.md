@@ -125,6 +125,7 @@ It takes about three minutes, uses its own project name and passwords, and remov
 ```sh
 docker compose run --rm admin --help
 docker compose run --rm admin create-organization --name "North College" --admin-email a@example.com
+docker compose run --rm admin status                               # is the platform well?
 docker compose run --rm admin add-support person@example.com
 docker compose run --rm admin reset-mfa person@example.com        # first verify who is asking
 docker compose run --rm admin reset-password person@example.com   # the same; prints a link
@@ -192,6 +193,7 @@ Folders containing only a README are reserved for a later phase.
 | A port is already in use | Change it in `.env`, then start again |
 | Password authentication failed | The database keeps the passwords from its first start. If you replaced `.env`, run `docker compose down --volumes`. **This deletes your local database** |
 | Forgot your password | Use the link on the sign-in page. In development, the email is in the local mailbox |
+| An operator command is missing after an update | Run it with `--build` once: `docker compose run --rm --build admin --help` |
 | Lost your phone and recovery codes | Use the `reset-mfa` command above |
 | The dispatcher is unhealthy after an update | Run `docker compose run --rm --build migrate`. The database is missing its newest tables |
 | The AI assistant says it is not set up | See "Try the AI assistant" above |

@@ -767,8 +767,10 @@ To stay portable, services keep no local state, read configuration from the envi
 ## 10. Observability
 
 - Structured JSON logs carry `request_id`, `org_id` and, where relevant, `diagnosis_id` or `action_request_id`. Credentials and prompts are never logged.
-- OpenTelemetry traces cover web → API → worker → MCP → API. MCP defines trace propagation in `_meta`.
-- Key signals: ingest latency, age of the oldest job, share of agents online, diagnosis failures, token spend, and actions in `unknown`.
+- Planned: OpenTelemetry traces that cover web → API → worker → MCP → API. MCP defines trace propagation in `_meta`.
+- Planned key signals beyond the watch: ingest latency, age of the oldest job, share of agents online, diagnosis failures, token spend, and actions in `unknown`.
+- **Watch.** A process of its own checks these every minute and emails the platform team: API, database, worker, waiting and failed jobs, evaluation, silent computers, unexpected errors, backups and space. It does not use the job queue, so a stopped worker cannot silence it. An outside service notices when the watch itself stops. See [OPERATIONS.md](OPERATIONS.md#when-you-get-an-alert).
+- **Error reports** count unexpected errors by type and place in our code. They never contain the message, which could hold personal data.
 - `/healthz` reports that the process is alive. `/readyz` also checks the database.
 
 ## 11. Scaling path

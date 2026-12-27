@@ -2,16 +2,16 @@
 
 Reviewed on 2026-12-26 at commit `7764408`. The text describes that commit.
 
-**Update, 2026-12-27:** C1 to C9, A1, SEC1 and R3 are fixed, each with tests. What remains of them:
+**Update, 2026-12-27:** C1 to C9, A1, SEC1, SEC4 and R3 are fixed, each with tests. What remains of them:
 
 - **C1:** not yet tried on a real lab computer.
 - **C2:** old agents are accepted but not listed anywhere (M3).
 - **C4:** the message at shutdown is not yet tried with a real shutdown of Windows. Sleep and power cuts send none. Holidays still need R5.
-- **C5:** the web app warns the college, but nothing alerts the platform team yet (SEC4).
 - **C6:** no real email provider has been used yet. Email covers accounts and invitations only; alerts still appear only in the web app.
 - **C7:** the [production setup](OPERATIONS.md) was checked only on a developer's computer, including a backup, a practised restore, recovery and rollback. No server, domain, public certificate, email provider or managed database has been chosen or tried (S6). Secrets are in one protected file, not in a secret manager. Everything runs on one server.
 - **A1:** the public API does not contain the internal routes at all. The internal API runs only when AI is used, which has not been tried in this setup.
 - **SEC1:** checked in a real browser against the production build. HSTS covers one year, without subdomains.
+- **SEC4:** a [separate process](OPERATIONS.md#when-you-get-an-alert) emails the platform team, with more checks than the five suggested. It has not been used with a real email provider or outside alarm service. Without such a service, the loss of the whole server goes unnoticed. The limits are estimates, to be adjusted in the pilot. There are no graphs or history of measurements. Logs can still contain personal data in error messages; error reports cannot.
 - **SEC3** now matters: two API containers allow twice the limit for agents.
 - **C8:** a constant attack from one address can still make it hard to sign in there with a new browser. The limit for one account (SEC7) no longer affects browsers that it used before.
 - **C9:** the maintenance program must be installed again by hand on every reinstalled computer.

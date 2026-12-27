@@ -23,6 +23,10 @@ once() {
   mv "$name.partial" "$name"
   find "$folder" -name 'autopilot-*.dump.age' -mtime "+$keep_days" -delete
   find "$folder" -name '*.partial' -mmin +720 -delete
+  # Read by the watch, which tells us when this stops. The backup counts even if it fails.
+  psql -qc "INSERT INTO platform_marks (name) VALUES ('backup')
+    ON CONFLICT (name) DO UPDATE SET marked_at = now()" ||
+    echo '{"event": "backup_not_marked"}' >&2
   echo "{\"event\": \"backup_finished\", \"file\": \"${name##*/}\", \"bytes\": $(stat -c %s "$name")}"
 }
 

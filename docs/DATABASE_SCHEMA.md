@@ -361,6 +361,10 @@ A trigger refuses a row unless its request is approved, unexpired and for the sa
 - **`idempotency_keys`**: `org_id`, `user_id`, `key`, `request_hash`, `response`, `expires_at` (24 h).
 - **`login_attempts`**: `kind` (`password`, `device` for a known browser, `reauth`, `mfa`, `register`, `enroll`, `mail`), `subject_hash`, `ip`, `occurred_at`, `succeeded`; used for throttling and deleted after one day.
 
+- **`platform_marks`**: `name` (`worker`, `backup`), `marked_at`. When each last did its work.
+- **`error_reports`**: `period` (5 minutes), `component`, `kind`, `place` (primary key), `count`, `last_reference`. Unexpected errors without their messages, which could contain personal data. Kept for 30 days.
+- `platform_status()` returns one row of totals over all organizations. Only the worker's login and operator commands may call it.
+
 ## 11. Tenant isolation
 
 Each transaction sets its context with `SET LOCAL`, which clears automatically and is safe with connection pooling:
