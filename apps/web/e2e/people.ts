@@ -57,6 +57,7 @@ export async function createCollege(page: Page, name: string) {
 export async function addLab(page: Page, name: string) {
   await menu(page, 'Labs').click()
   await page.getByLabel('Name').fill(name)
+  await page.getByLabel('When is the lab open?').selectOption('always')
   await page.getByRole('button', { name: 'Add lab' }).click()
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
 }

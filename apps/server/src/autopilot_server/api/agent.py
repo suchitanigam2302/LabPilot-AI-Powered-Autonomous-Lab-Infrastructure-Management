@@ -8,9 +8,9 @@ import hmac
 import json
 import time
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from autopilot_contracts import (
@@ -33,7 +33,7 @@ from autopilot_contracts import (
 from autopilot_process_catalog import CATALOG
 from fastapi import APIRouter, Depends, Request
 from pydantic import ValidationError
-from sqlalchemy import text
+from sqlalchemy import Row, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -184,12 +184,12 @@ async def _enroll(
         raise _suspended()
     if not settings.monitoring_enabled:
         raise _monitoring_off()
-    used = await conn.scalar(
+    reinstall = await conn.scalar(
         text(
             """
             UPDATE enrollment_tokens SET used_count = used_count + 1
             WHERE id = :id AND used_count < max_uses AND revoked_at IS NULL AND expires_at > now()
-            RETURNING id
+            RETURNING reinstall
             """
         ),
         {"id": token.id},
@@ -198,8 +198,36 @@ async def _enroll(
         text("SELECT id FROM labs WHERE id = :id AND archived_at IS NULL FOR SHARE"),
         {"id": token.lab_id},
     )
-    if used is None or lab is None:
+    if reinstall is None or lab is None:
         raise _bad_token()
+    values = body.model_dump(
+        include={"hostname", "os_family", "os_version", "agent_version", "fingerprint_hash"}
+    )
+    actor = audit.Actor("agent", None, None, request_id, ip)
+    computer_id = None
+    if reinstall:
+        computer_id = await _take_back(conn, token, values, actor)
+    if computer_id is None:
+        computer_id = await _add_computer(conn, token, values, actor)
+    credential = f"ald_{new_token()}"
+    await conn.execute(
+        text(
+            "INSERT INTO agent_credentials (org_id, computer_id, token_hash) "
+            "VALUES (:org, :computer, :hash)"
+        ),
+        {"org": token.org_id, "computer": computer_id, "hash": digest(credential)},
+    )
+    return EnrollResponse(
+        computer_id=str(computer_id),
+        org_id=str(token.org_id),
+        credential=credential,
+        server_time=datetime.now(UTC),
+    )
+
+
+async def _add_computer(
+    conn: AsyncConnection, token: Row[Any], values: dict[str, Any], actor: audit.Actor
+) -> UUID:
     try:
         computer_id: UUID = (
             await conn.execute(
@@ -212,48 +240,80 @@ async def _enroll(
                     RETURNING id
                     """
                 ),
-                {
-                    "org": token.org_id,
-                    "lab": token.lab_id,
-                    **body.model_dump(
-                        include={
-                            "hostname",
-                            "os_family",
-                            "os_version",
-                            "agent_version",
-                            "fingerprint_hash",
-                        }
-                    ),
-                },
+                {**values, "org": token.org_id, "lab": token.lab_id},
             )
         ).scalar_one()
     except IntegrityError:
         # Otherwise a stolen token could silently take over an enrolled computer.
         raise ApiError(
-            409, "identity_conflict", "This computer is already enrolled. Retire its record first."
+            409,
+            "identity_conflict",
+            "This computer is already enrolled. Use a token for reinstalled computers.",
         ) from None
-    credential = f"ald_{new_token()}"
-    await conn.execute(
-        text(
-            "INSERT INTO agent_credentials (org_id, computer_id, token_hash) "
-            "VALUES (:org, :computer, :hash)"
-        ),
-        {"org": token.org_id, "computer": computer_id, "hash": digest(credential)},
-    )
     await audit.record(
         conn,
-        audit.Actor("agent", computer_id, None, request_id, ip),
+        replace(actor, id=computer_id),
         "computer.enrolled",
         target_type="computer",
         target_id=computer_id,
-        data={"hostname": body.hostname, "lab_id": token.lab_id, "token_id": token.id},
+        data={"hostname": values["hostname"], "lab_id": token.lab_id, "token_id": token.id},
     )
-    return EnrollResponse(
-        computer_id=str(computer_id),
-        org_id=str(token.org_id),
-        credential=credential,
-        server_time=datetime.now(UTC),
+    return computer_id
+
+
+async def _take_back(
+    conn: AsyncConnection, token: Row[Any], values: dict[str, Any], actor: audit.Actor
+) -> UUID | None:
+    """Give a reinstalled computer its old record. None if the computer is new."""
+    old = (
+        await conn.execute(
+            text(
+                "SELECT id, lab_id, hostname FROM computers "
+                "WHERE fingerprint_hash = :fingerprint AND status = 'active' FOR UPDATE"
+            ),
+            {"fingerprint": values["fingerprint_hash"]},
+        )
+    ).one_or_none()
+    if old is None:
+        return None
+    if old.lab_id != token.lab_id:
+        raise ApiError(
+            409, "identity_conflict", "This computer belongs to another lab. Use that lab's token."
+        )
+    actor = replace(actor, id=old.id)
+    for statement in (
+        # The history and the name that people gave it stay. The rest described the old system.
+        """
+        UPDATE computers SET hostname = :hostname, os_family = :os_family,
+            os_version = :os_version, agent_version = :agent_version, last_seen_at = now(),
+            boot_time = NULL, shut_down_at = NULL, identity_conflict_at = NULL,
+            executor_version = NULL, executor_actions = '{}', executor_seen_at = NULL,
+            updated_at = now()
+        WHERE id = :id
+        """,
+        "UPDATE agent_credentials SET revoked_at = now() "
+        "WHERE computer_id = :id AND revoked_at IS NULL",
+        "UPDATE health_findings SET resolved_at = now() "
+        "WHERE computer_id = :id AND resolved_at IS NULL",
+        "DELETE FROM computer_snapshots WHERE computer_id = :id",
+    ):
+        await conn.execute(text(statement), {**values, "id": old.id})
+    await actions.cancel_open(conn, actor, "computer_reinstalled", computer_id=old.id)
+    await audit.record(
+        conn,
+        actor,
+        "computer.reinstalled",
+        target_type="computer",
+        target_id=old.id,
+        data={
+            "hostname": values["hostname"],
+            "previous_hostname": old.hostname,
+            "lab_id": token.lab_id,
+            "token_id": token.id,
+        },
     )
+    computer_id: UUID = old.id
+    return computer_id
 
 
 def _bad_token() -> ApiError:
@@ -268,11 +328,18 @@ async def heartbeat(body: HeartbeatRequest, agent: CurrentAgent) -> HeartbeatRes
     _check_version(body)
     settings = await _settings(agent)
     command = None
-    if settings.monitoring_enabled:
+    if settings.monitoring_enabled and body.shutting_down:
+        # It can no longer use a command, and says nothing about its maintenance program.
+        await agent.conn.execute(
+            text("UPDATE computers SET last_seen_at = now(), shut_down_at = now() WHERE id = :id"),
+            {"id": agent.computer_id},
+        )
+    elif settings.monitoring_enabled:
         await agent.conn.execute(
             text(
                 """
-                UPDATE computers SET last_seen_at = now(), agent_version = :version,
+                UPDATE computers SET last_seen_at = now(), shut_down_at = NULL,
+                    agent_version = :version,
                     boot_time = COALESCE(:boot, boot_time),
                     executor_version = :executor, executor_actions = CAST(:actions AS jsonb),
                     executor_seen_at = CASE WHEN CAST(:executor AS text) IS NOT NULL THEN now() END

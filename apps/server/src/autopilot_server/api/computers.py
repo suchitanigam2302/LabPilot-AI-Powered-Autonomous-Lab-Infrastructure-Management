@@ -56,6 +56,7 @@ COMPUTERS = f"""
         m.ts, m.cpu_percent, m.memory_percent, m.disk_max_percent, m.volumes,
         CASE
             WHEN NOT o.monitoring_enabled THEN 'monitoring_off'
+            WHEN c.shut_down_at IS NOT NULL THEN 'switched_off'
             WHEN c.last_seen_at < now() - interval '5 minutes' THEN
                 -- Agents need a few minutes to notice that monitoring is back on.
                 CASE WHEN p.resumed > GREATEST(c.last_seen_at, now() - interval '7 minutes')
@@ -367,8 +368,8 @@ async def build_report(access: Access, computer_id: UUID) -> DiagnosticReport:
     limitations = [LIMITS["rules"]]
     if computer.health == "monitoring_off":
         limitations.append(LIMITS["monitoring_off"])
-    elif computer.health == "offline":
-        limitations.append(LIMITS["offline"])
+    elif computer.health in ("offline", "switched_off"):
+        limitations.append(LIMITS[computer.health])
     if coverage < 90:
         limitations.append(LIMITS["coverage"].format(coverage))
     if computer.processes_at is None:
@@ -395,14 +396,18 @@ async def diagnostic_report(computer_id: UUID, access: Reader) -> DiagnosticRepo
 
 # --- Enrollment tokens ---
 
-TOKEN_FIELDS = "id, lab_id, max_uses, used_count, expires_at, created_at"  # noqa: S105
+TOKEN_FIELDS = "id, lab_id, reinstall, max_uses, used_count, expires_at, created_at"  # noqa: S105
 
 
 @router.post("/labs/{lab_id}/enrollment-tokens", status_code=201)
 async def create_enrollment_token(
     lab_id: UUID, body: CreateEnrollmentTokenRequest, access: Reader
 ) -> CreatedEnrollmentToken:
+    """Create a token for new computers, or one that also accepts reinstalled ones."""
     await access.lab(lab_id, Permission.COMPUTERS_MANAGE)
+    if body.reinstall:
+        # Whoever holds it can take over the identity of this lab's computers.
+        access.session.require_recent_authentication()
     token = f"ale_{new_token()}"
     row = (
         (
@@ -410,8 +415,9 @@ async def create_enrollment_token(
                 text(
                     f"""
                     INSERT INTO enrollment_tokens
-                        (org_id, lab_id, token_hash, max_uses, expires_at, created_by)
-                    VALUES (:org, :lab, :hash, :uses, now() + make_interval(hours => :hours), :by)
+                        (org_id, lab_id, token_hash, reinstall, max_uses, expires_at, created_by)
+                    VALUES (:org, :lab, :hash, :reinstall, :uses,
+                        now() + make_interval(hours => :hours), :by)
                     RETURNING {TOKEN_FIELDS}
                     """  # noqa: S608
                 ),
@@ -419,6 +425,7 @@ async def create_enrollment_token(
                     "org": access.org_id,
                     "lab": lab_id,
                     "hash": digest(token),
+                    "reinstall": body.reinstall,
                     "uses": body.max_uses,
                     "hours": body.valid_hours,
                     "by": access.session.user_id,
@@ -433,6 +440,7 @@ async def create_enrollment_token(
         "enrollment_token",
         row["id"],
         lab_id=lab_id,
+        reinstall=body.reinstall,
         max_uses=body.max_uses,
         valid_hours=body.valid_hours,
     )

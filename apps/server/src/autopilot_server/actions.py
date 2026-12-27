@@ -180,7 +180,9 @@ async def set_status(
 async def cancel_open(
     conn: AsyncConnection,
     actor: audit.Actor,
-    code: Literal["cancelled", "maintenance_off", "action_off", "computer_retired"],
+    code: Literal[
+        "cancelled", "maintenance_off", "action_off", "computer_retired", "computer_reinstalled"
+    ],
     *,
     request_id: UUID | None = None,
     computer_id: UUID | None = None,

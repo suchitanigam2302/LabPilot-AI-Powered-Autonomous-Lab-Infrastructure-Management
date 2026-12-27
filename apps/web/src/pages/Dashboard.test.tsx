@@ -27,7 +27,7 @@ const dashboard = {
     { health: 'offline', count: 3 },
     { health: 'critical', count: 1 },
   ],
-  labs: [],
+  labs: [{ id: 'l1', name: 'Physics', computers: 4, health: [], hours_known: true }],
   attention: [computer],
   alerts: { critical: 2, warning: 1, info: 0 },
   outages: [{ lab_id: 'l1', lab_name: 'Physics', offline: 3, computers: 4 }],
@@ -107,6 +107,57 @@ test('delayed checks are never shown as good news', async () => {
   expect(await screen.findByText(/The automatic checks are delayed/)).toBeDefined()
   expect(screen.getByText('No known problems.')).toBeDefined()
   expect(screen.queryByText('No computer has a problem.')).toBeNull()
+})
+
+test('a lab without opening hours is pointed out', async () => {
+  const labs = [{ id: 'l1', name: 'Physics', computers: 4, health: [], hours_known: false }]
+  answers['/dashboard'] = { body: { ...dashboard, labs } }
+  open('dashboard')
+  expect(await screen.findByText(/Offline alerts are off for Physics/)).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Set opening hours' }).getAttribute('href')).toBe('/orgs/o1/labs')
+})
+
+test('a lab outage is one alert without a computer', async () => {
+  const outage = {
+    id: 'a1',
+    computer_id: null,
+    computer_name: null,
+    lab_id: 'l1',
+    lab_name: 'Physics',
+    rule: { name: 'Computer offline', metric: 'offline', duration_minutes: 10 },
+    status: 'open',
+    severity: 'critical',
+    last_value: 12,
+    opened_at: '2026-12-26T09:00:00Z',
+    can_acknowledge: true,
+  }
+  answers['/alerts'] = { body: { items: [outage], next_cursor: null } }
+  open('alerts')
+  expect(await screen.findByText(/12 computers went silent together/)).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Physics' }).getAttribute('href')).toBe('/orgs/o1/labs/l1')
+  expect(screen.queryByRole('link', { name: 'Diagnose with AI' })).toBeNull()
+})
+
+test('adding a lab asks for its opening hours', async () => {
+  open('labs')
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Chemistry' } })
+  const choice = screen.getByLabelText<HTMLSelectElement>('When is the lab open?')
+  expect(choice.value).toBe('')
+  expect(choice.required).toBe(true)
+  const add = async (value: string) => {
+    fireEvent.change(screen.getByLabelText('When is the lab open?'), { target: { value } })
+    if (value === 'days') fireEvent.change(screen.getByLabelText('Friday closes'), { target: { value: '13:00' } })
+    const before = sent.length
+    fireEvent.submit(screen.getByRole('button', { name: 'Add lab' }))
+    await vi.waitFor(() => expect(sent.length).toBe(before + 1))
+    await vi.waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('When is the lab open?').value).toBe(''))
+    return (sent.at(-1)?.[1] as { operating_hours: Record<string, unknown> | null }).operating_hours
+  }
+  expect(await add('unknown')).toBeNull()
+  expect(await add('always')).toEqual({})
+  const hours = await add('days')
+  expect(hours).toMatchObject({ mon: { opens: '09:00', closes: '17:00' }, fri: { opens: '09:00', closes: '13:00' } })
+  expect(Object.keys(hours ?? {})).toHaveLength(5)
 })
 
 test('a new organization sees the first steps instead of empty tables', async () => {

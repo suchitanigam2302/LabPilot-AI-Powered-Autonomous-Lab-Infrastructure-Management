@@ -29,7 +29,7 @@ After updating the code, run `python scripts/setup_env.py` again. It adds new se
 
 ## Monitor computers
 
-On the Computers page, create an enrollment token for a lab. Then either:
+On the Computers page, create an enrollment token for a lab. If the lab was reinstalled from an image, also choose "Also accept reinstalled computers". Then either:
 
 **Simulate computers** with invented data, including typical faults:
 

@@ -257,6 +257,13 @@ The device credential is a random 256-bit value. The server stores only its hash
 - The agent sends a hashed hardware fingerprint with **every request**. A mismatch returns `409 identity_conflict`: the copy is refused, the original keeps working, and the administrator sees a critical finding for 24 hours.
 - Windows uses the SMBIOS system ID. Linux uses the addresses of built-in network cards, because the SMBIOS ID needs root there. Replacing that hardware means enrolling again.
 
+**Reinstalled computers.** A lab that is set up again from an image has the same hardware, so its fingerprints are already known. An ordinary token is refused with `409`, because otherwise a stolen one could take over a working computer. For this case an administrator of the lab creates a token that also accepts reinstalled computers.
+
+- It replaces the credential only of computers that are already in the token's lab. It also enrolls new ones.
+- The computer keeps its record, name and history. What described the old system is cleared: the inventory, open findings and the maintenance program. Requests that the computer had not received are cancelled.
+- Creating it needs a recent password, because it is more powerful than an ordinary token. Each use writes `computer.reinstalled` to the audit log.
+- The executor must be installed again, as on a new computer.
+
 **Restore-on-reboot software** (Deep Freeze and similar). The agent's data directory must be excluded from restoration. Otherwise the credential, metric buffer and command journal vanish at every reboot.
 
 ### 5.3 Communication protocol
@@ -281,7 +288,14 @@ Payloads are in [API_CONTRACTS.md](API_CONTRACTS.md#5-agent-api).
 
 **Clocks.** Lab clocks are often wrong. Each response includes `server_time`, and the agent uses the offset to stamp samples and evaluate command expiry.
 
-**Presence** is derived from the last heartbeat: a computer is offline after 5 minutes of silence. Labs define operating hours so that a lab switched off overnight raises no alerts.
+**Presence** is derived from the last heartbeat: a computer is offline after 5 minutes of silence. Labs define opening hours so that a lab switched off overnight raises no alerts.
+
+**Normal shutdown.** When the agent is stopped, it sends one last heartbeat with `shutting_down`. The computer is then `switched_off` instead of `offline`, and its silence is not a fault. The next heartbeat ends this state. The message is tried once and for 3 seconds, so it never delays a shutdown for long.
+
+- Linux: systemd stops the agent before the network.
+- Windows: the agent handles the shutdown event of its console. This was tested by closing the console, but **not yet with a real shutdown** of the installed task.
+- Sleep, a power cut and a pulled cable send nothing. These computers become `offline`.
+- Stopping only the agent looks the same as switching the computer off. This needs administrator rights on the computer.
 
 ### 5.4 Privilege model
 
@@ -342,7 +356,7 @@ Every minute the worker compares recent readings with fixed rules in code. No AI
 | Identity used by another computer | At once | Always | 24 h after the last attempt |
 
 - Silence never closes a finding. Late readings fill in charts but never open one.
-- A computer's health is `healthy`, `warning`, `critical`, `offline`, `waiting` (too little data), `unchecked` or `monitoring_off`. It is worked out when read.
+- A computer's health is `healthy`, `warning`, `critical`, `offline`, `switched_off`, `waiting` (too little data), `unchecked` or `monitoring_off`. It is worked out when read.
 - The worker saves the time of each health and alert check. If either is older than 5 minutes, no computer is called `healthy`: it is `unchecked`, and every page of the organization says that the checks are delayed.
 - The **diagnostic report** combines findings, manual next steps, 24-hour statistics and the report's own limits. It is created on request and not stored.
 
@@ -357,16 +371,18 @@ The worker evaluates each organization's rules every 60 s. A rule has a measure,
 | Processor busy | ≥ 90% for 10 min | < 80% | Warning |
 | Memory nearly full | ≥ 90% for 10 min | < 85% | Warning |
 | Drive nearly full | ≥ 90% for 10 min | < 85% | Warning |
-| Computer offline | No contact for 10 min while the lab is open | Contact | Critical |
+| Computer offline | No contact for 10 min while the lab is open | Contact | Warning; a lab outage is critical |
 | Antivirus engine stopped | 5 min | Runs again | Critical |
 
 - Every organization starts with these. Administrators can change them or add rules for one lab, up to 50 in total.
-- One active alert per computer and rule, enforced by a unique index.
+- One active alert per computer and rule, and one per lab and rule for outages, enforced by unique indexes.
 - **Every reading in the period must be over the limit.** Late readings fill in charts but open nothing for past conditions, and silence never ends an alert.
-- **Offline alerts respect opening hours.** Silence from before the lab opened, or during a monitoring pause, does not count.
+- **Offline alerts respect opening hours.** Silence from before the lab opened, or during a monitoring pause, does not count. The same is true for computers that were switched off normally.
+- **Without opening hours there are no offline alerts.** The web app asks for them when a lab is created. "Always open" is a choice, not the default. The dashboard names the labs where nobody has answered yet.
 - A service rule works only while [process monitoring](PROCESS_CATALOG.md) includes that service.
 - People can acknowledge an alert but not close it. It ends when the computer recovers, the rule changes, monitoring is turned off or the computer is retired, and the reason is recorded.
-- When at least 3 computers and 60% of a lab are offline, the dashboard reports a lab outage, because the likely cause is power or the network.
+- **A lab outage is one alert.** It opens when at least 3 computers and 60% of a lab are silent, because the likely cause is power or the network. Computers that were switched off normally are left out of this share. The outage replaces the alerts of its computers, and those end with the reason `lab_outage`.
+- An outage ends when fewer than 3 computers or less than 20% are silent. Computers that are still missing then get alerts of their own.
 
 ## 7. AI diagnosis workflow
 

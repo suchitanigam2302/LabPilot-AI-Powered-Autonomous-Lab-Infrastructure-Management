@@ -107,6 +107,7 @@ SUMMARIES: Mapping[Health, str] = {
     "warning": "Something needs attention.",
     "critical": "This computer needs attention soon.",
     "offline": "The computer is offline, so its current condition is unknown.",
+    "switched_off": "The computer was switched off normally, so there are no current readings.",
     "unchecked": "The automatic checks are delayed, so new problems may be missing.",
     "waiting": "There is not enough recent data to judge this computer.",
     "monitoring_off": "Monitoring is off for this organization.",
@@ -115,6 +116,7 @@ LIMITS: Mapping[str, str] = {
     "rules": "Only fixed rules were used. They cannot see faults inside programs.",
     "monitoring_off": "Monitoring is off, so the readings are not current.",
     "offline": "The computer is not reporting. It may be off or disconnected.",
+    "switched_off": "The computer or its agent was shut down normally. Its readings are older.",
     "coverage": "Readings cover about {}% of the period. The computer may have been off.",
     "processes": "System process data is not available for this computer.",
 }

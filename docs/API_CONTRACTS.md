@@ -116,10 +116,10 @@ Raising the daily AI limit also needs a recent password confirmation. Lowering i
 | `GET …/dashboard` | viewer | Health, current averages, labs, computers that need attention, alerts, outages, and requests that wait for the caller |
 | `GET …/dashboard/metrics` | viewer | Average use over time, for every visible lab or one `lab_id` |
 | `GET …/labs` | viewer | Labs visible to the caller |
-| `POST …/labs` | org_admin | Create a lab |
-| `GET, PATCH …/labs/{lab_id}` | viewer, lab_admin | Read or update, including operating hours |
+| `POST …/labs` | org_admin | Create a lab. `operating_hours`: null means not known, so offline alerts stay off; `{}` means always open |
+| `GET, PATCH …/labs/{lab_id}` | viewer, lab_admin | Read or update, including operating hours. A null field stays unchanged, so known hours cannot be forgotten |
 | `DELETE …/labs/{lab_id}` | org_admin | Archive; fails while the lab has active computers |
-| `POST …/labs/{lab_id}/enrollment-tokens` | lab_admin | Returns the token once |
+| `POST …/labs/{lab_id}/enrollment-tokens` | lab_admin | Returns the token once. `reinstall: true` also accepts computers that are already in this lab, and needs a recent password |
 | `GET …/labs/{lab_id}/enrollment-tokens` | lab_admin | List without token values |
 | `DELETE …/enrollment-tokens/{id}` | lab_admin | Revoke |
 | `GET …/computers` | viewer | Filter by `lab_id`, `health`, `q` |
@@ -257,7 +257,7 @@ Every request except `enroll` needs two headers:
 
 All requests are limited to 256 KB, and to 40 per minute per computer and API process. A college often shares one public IP address, so the per-IP limit counts only failed enrollments.
 
-The models are in [`packages/contracts`](../packages/contracts/src/autopilot_contracts/__init__.py). Credential rotation is not implemented; retire the computer and enroll it again.
+The models are in [`packages/contracts`](../packages/contracts/src/autopilot_contracts/__init__.py). Credential rotation is not implemented; enroll the computer again with a token for reinstalled computers.
 
 ### Enroll
 
@@ -277,7 +277,9 @@ The models are in [`packages/contracts`](../packages/contracts/src/autopilot_con
 { "computer_id": "0199…", "org_id": "0199…", "credential": "ald_…", "server_time": "2026-12-26T09:00:00Z" }
 ```
 
-Enrolling a fingerprint that is already active in the organization returns `409 identity_conflict`. A lab_admin must retire the old record first, which prevents a stolen token from silently taking over a computer.
+Enrolling a fingerprint that is already active in the organization returns `409 identity_conflict`, which prevents a stolen token from silently taking over a computer.
+
+The exception is a token created with `reinstall: true`. If the computer is active in the token's lab, the reply contains its old `computer_id` and a new credential, and the old credential stops working. A computer of another lab is still refused with `409`, and the attempt does not use up the token.
 
 ### Heartbeat
 
@@ -287,6 +289,8 @@ Enrolling a fingerprint that is already active in the organization returns `409 
 ```
 
 `executor` is null when the maintenance program is not installed. Such a computer is never given a command.
+
+`shutting_down: true` marks the last heartbeat before a normal stop. The server then shows the computer as `switched_off`, ignores `executor` and offers no command. The next ordinary heartbeat ends this state.
 
 ```json
 {

@@ -44,6 +44,7 @@ function Enrollment({ labs }: { labs: Lab[] }) {
               Use this token when you install the agent. It is not shown again. It works for{' '}
               {created.max_uses === 1 ? '1 computer' : `${created.max_uses} computers`} until{' '}
               {formatTime(created.expires_at)}.
+              {created.reinstall && ' Reinstalled computers of this lab get their old record back.'}
             </p>
             <CopyBox label="Enrollment token" value={created.token} />
           </Notice>
@@ -55,6 +56,7 @@ function Enrollment({ labs }: { labs: Lab[] }) {
               await api('POST', `${path}/labs/${labId}/enrollment-tokens`, {
                 max_uses: Number(values.max_uses),
                 valid_hours: Number(values.valid_hours),
+                reinstall: values.reinstall === 'on',
               }),
             )
             tokens.reload()
@@ -81,6 +83,16 @@ function Enrollment({ labs }: { labs: Lab[] }) {
             <option value="24">1 day</option>
             <option value="168">7 days</option>
           </Select>
+          <label className="flex gap-3">
+            <input type="checkbox" name="reinstall" className="mt-1 size-4" />
+            <span>
+              <span className="text-sm font-medium">Also accept reinstalled computers</span>
+              <span className="block text-sm text-slate-600">
+                For computers of this lab that were set up again from an image. They keep their name and history. Keep
+                this token safe: it can replace the access of a computer that is still working.
+              </span>
+            </span>
+          </label>
         </Form>
       </div>
       <Loaded {...tokens}>
@@ -90,7 +102,10 @@ function Enrollment({ labs }: { labs: Lab[] }) {
               <Table head={['Unused tokens for this lab', 'Used', 'Expires', '']}>
                 {items.map((token) => (
                   <tr key={token.id}>
-                    <td>Created {formatTime(token.created_at)}</td>
+                    <td>
+                      Created {formatTime(token.created_at)}
+                      {token.reinstall && <span className="block text-slate-600">Also for reinstalled computers</span>}
+                    </td>
                     <td>
                       {token.used_count} of {token.max_uses}
                     </td>

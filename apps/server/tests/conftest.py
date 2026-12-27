@@ -213,6 +213,9 @@ class Device:
         status = {"version": "0.1.0", "actions": actions} if executor is not False else None
         return self.post("/heartbeat", {"agent_version": "0.1.0", "executor": status})
 
+    def shut_down(self) -> Response:
+        return self.post("/heartbeat", {"agent_version": "0.1.0", "shutting_down": True})
+
     def report(self, command_id: str, status: str, code: str = "ok", **metrics: int) -> Response:
         body = {
             "status": status,
@@ -251,15 +254,17 @@ class College:
         self.slug: str = response.json()["slug"]
         self.path = f"/orgs/{self.id}"
 
-    def add_lab(self, name: str) -> str:
-        response = self.admin.post(f"{self.path}/labs", {"name": name, "timezone": "Asia/Kolkata"})
+    def add_lab(self, name: str, hours: dict[str, Any] | None = {}) -> str:  # noqa: B006
+        """Always open, unless a test says otherwise. None: nobody has set the opening hours."""
+        body = {"name": name, "timezone": "Asia/Kolkata", "operating_hours": hours}
+        response = self.admin.post(f"{self.path}/labs", body)
         assert response.status_code == 201, response.text
         lab_id: str = response.json()["id"]
         return lab_id
 
-    def token(self, lab_id: str, max_uses: int = 1) -> str:
+    def token(self, lab_id: str, max_uses: int = 1, reinstall: bool = False) -> str:
         path = f"{self.path}/labs/{lab_id}/enrollment-tokens"
-        response = self.admin.post(path, {"max_uses": max_uses})
+        response = self.admin.post(path, {"max_uses": max_uses, "reinstall": reinstall})
         assert response.status_code == 201, response.text
         token: str = response.json()["token"]
         return token

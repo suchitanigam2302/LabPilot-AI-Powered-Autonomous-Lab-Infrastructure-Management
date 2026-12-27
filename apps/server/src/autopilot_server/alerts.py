@@ -6,6 +6,7 @@ alert but not close it, because its status should always describe the computer.
 """
 
 import json
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -22,7 +23,14 @@ from autopilot_server.monitoring import hold_settings
 METRICS = ("cpu_percent", "memory_percent", "disk_max_percent")
 # Services whose "stopped" state means something is wrong.
 SERVICES = tuple(key for key, entry in CATALOG.items() if entry.should_run_on)
-Resolution = Literal["recovered", "rule_changed", "monitoring_off", "computer_retired"]
+Resolution = Literal[
+    "recovered", "rule_changed", "monitoring_off", "computer_retired", "lab_outage"
+]
+# Fewer computers than this, or a smaller share, are separate faults and not an outage.
+OUTAGE_COMPUTERS = 3
+OUTAGE_SHARE = 0.6
+# Lower, so computers that return one by one do not become separate alerts on the way.
+OUTAGE_END_SHARE = 0.2
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # Agents need a moment to notice that monitoring is back on.
 RESUME_GRACE = timedelta(minutes=2)
@@ -60,8 +68,14 @@ def over_limit(rule: Mapping[str, Any], window: Window, active: bool) -> bool:
     return active and window.latest >= float(rule["recovery_threshold"])
 
 
+def is_outage(offline: int, expected: int, active: bool) -> bool:
+    """Whether so much of a lab is silent that the likely cause is power or the network."""
+    share = OUTAGE_END_SHARE if active else OUTAGE_SHARE
+    return offline >= OUTAGE_COMPUTERS and offline >= share * expected
+
+
 def opened_at(hours: Mapping[str, Mapping[str, str]], zone: str, now: datetime) -> datetime | None:
-    """When the lab opened today, or None while it is closed."""
+    """When the lab opened today, or None while it is closed. No days at all: always open."""
     if not hours:
         return datetime.min.replace(tzinfo=UTC)
     local = now.astimezone(ZoneInfo(zone))
@@ -79,7 +93,10 @@ def is_offline(
     now: datetime,
     resumed: datetime | None,
 ) -> bool:
-    """Whether an offline alert should be open now."""
+    """Whether a computer counts as offline now. The lab's opening hours must be known."""
+    if computer["shut_down_at"] is not None:
+        # It said goodbye, so its silence is expected.
+        return False
     limit = now - timedelta(minutes=minutes)
     silent_since: datetime = computer["last_seen_at"]
     if active or silent_since >= limit:
@@ -158,7 +175,8 @@ async def evaluate_alerts(conn: AsyncConnection, org_id: UUID) -> None:
             await conn.execute(
                 text(
                     """
-                    SELECT c.id, c.lab_id, c.last_seen_at, l.timezone, l.operating_hours
+                    SELECT c.id, c.lab_id, c.last_seen_at, c.shut_down_at, l.timezone,
+                        l.operating_hours
                     FROM computers c JOIN labs l ON l.id = c.lab_id WHERE c.status = 'active'
                     """
                 )
@@ -174,14 +192,22 @@ async def evaluate_alerts(conn: AsyncConnection, org_id: UUID) -> None:
             )
         )
     }
+    labs: dict[UUID, list[RowMapping]] = defaultdict(list)
+    for computer in computers.values():
+        labs[computer["lab_id"]].append(computer)
+    # The subject is a computer, or a lab with an outage.
     active = {
-        (row.computer_id, row.rule_id): row.id
+        (row.subject_id, row.rule_id): row.id
         for row in await conn.execute(
-            text("SELECT id, computer_id, rule_id FROM alerts WHERE status <> 'resolved'")
+            text(
+                "SELECT id, COALESCE(computer_id, lab_id) AS subject_id, rule_id FROM alerts "
+                "WHERE status <> 'resolved'"
+            )
         )
     }
     cache: dict[tuple[str, int], dict[UUID, Window]] = {}
     opened, updated, ended = [], [], []
+    kept = set()
 
     async def check(rule: RowMapping, computer: RowMapping) -> tuple[bool, float | None]:
         is_active = (computer["id"], rule["id"]) in active
@@ -198,34 +224,85 @@ async def evaluate_alerts(conn: AsyncConnection, org_id: UUID) -> None:
         window = cache[key].get(computer["id"], NOTHING)
         return over_limit(dict(rule), window, is_active), window.latest
 
-    kept = set()
+    def count_silent(rule: RowMapping, lab_id: UUID) -> int | None:
+        """How many computers of a lab with an outage are silent. None without an outage."""
+        is_active = (lab_id, rule["id"]) in active
+        expected = [dict(c) for c in labs[lab_id] if c["shut_down_at"] is None]
+
+        def silent(minutes: int) -> int:
+            return sum(is_offline(c, minutes, is_active, now, resumed) for c in expected)
+
+        count = silent(rule["duration_minutes"])
+        if count and not is_active:
+            # Contacts are up to 36 seconds apart. Without this minute, the first few
+            # computers would each open an alert before the outage is recognised.
+            count = silent(rule["duration_minutes"] - 1)
+        return count if is_outage(count, len(expected), is_active) else None
+
+    def settle(
+        rule: RowMapping,
+        *,
+        wrong: bool,
+        value: float | None,
+        severity: str,
+        computer_id: UUID | None = None,
+        lab_id: UUID | None = None,
+        resolution: Resolution = "recovered",
+    ) -> None:
+        """Open, keep or end the alert of one computer or lab."""
+        pair = (computer_id or lab_id, rule["id"])
+        kept.add(pair)
+        if wrong and pair not in active:
+            opened.append(
+                {
+                    "org": org_id,
+                    "computer": computer_id,
+                    "lab": lab_id,
+                    "rule": rule["id"],
+                    "severity": severity,
+                    "snapshot": json.dumps({name: rule[name] for name in SNAPSHOT_FIELDS}),
+                    "value": value,
+                }
+            )
+        elif wrong:
+            updated.append({"id": active[pair], "value": value})
+        elif pair in active:
+            ended.append({"id": active[pair], "resolution": resolution})
+
     for rule in rules.values():
-        snapshot = json.dumps({name: rule[name] for name in SNAPSHOT_FIELDS})
-        for computer in computers.values():
-            if rule["lab_id"] not in (None, computer["lab_id"]):
+        for lab_id, members in labs.items():
+            if rule["lab_id"] not in (None, lab_id):
                 continue
-            pair = (computer["id"], rule["id"])
-            wrong, value = await check(rule, computer)
-            if wrong and pair not in active:
-                opened.append(
-                    {
-                        "org": org_id,
-                        "computer": computer["id"],
-                        "rule": rule["id"],
-                        "severity": rule["severity"],
-                        "snapshot": snapshot,
-                        "value": value,
-                    }
+            outage = None
+            if rule["metric"] == "offline":
+                if members[0]["operating_hours"] is None:
+                    # Nobody has said when the lab is open, so silence means nothing.
+                    continue
+                outage = count_silent(rule, lab_id)
+                settle(
+                    rule,
+                    lab_id=lab_id,
+                    wrong=outage is not None,
+                    value=outage,
+                    severity="critical",
                 )
-            elif wrong:
-                updated.append({"id": active[pair], "value": value})
-            elif pair in active:
-                ended.append({"id": active[pair], "resolution": "recovered"})
-            kept.add(pair)
+            for computer in members:
+                wrong, value = await check(rule, computer)
+                settle(
+                    rule,
+                    computer_id=computer["id"],
+                    # One alert for the lab says it all.
+                    wrong=wrong and outage is None,
+                    value=value,
+                    severity=rule["severity"],
+                    resolution="lab_outage" if wrong else "recovered",
+                )
     ended += [
         {
             "id": alert_id,
-            "resolution": "rule_changed" if pair[0] in computers else "computer_retired",
+            "resolution": "rule_changed"
+            if pair[0] in computers or pair[0] in labs
+            else "computer_retired",
         }
         for pair, alert_id in active.items()
         if pair not in kept
@@ -234,10 +311,11 @@ async def evaluate_alerts(conn: AsyncConnection, org_id: UUID) -> None:
         await conn.execute(
             text(
                 """
-                INSERT INTO alerts (org_id, computer_id, rule_id, severity, rule_snapshot,
-                    trigger_value, last_value)
-                VALUES (:org, :computer, :rule, :severity, CAST(:snapshot AS jsonb), :value, :value)
-                ON CONFLICT (computer_id, rule_id) WHERE status <> 'resolved' DO NOTHING
+                INSERT INTO alerts (org_id, computer_id, lab_id, rule_id, severity,
+                    rule_snapshot, trigger_value, last_value)
+                VALUES (:org, :computer, :lab, :rule, :severity, CAST(:snapshot AS jsonb),
+                    :value, :value)
+                ON CONFLICT DO NOTHING
                 """
             ),
             opened,

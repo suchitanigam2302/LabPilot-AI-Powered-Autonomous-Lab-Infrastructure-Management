@@ -46,9 +46,10 @@ const statuses: Record<Alert['status'], [name: string, tone: Tone]> = {
 }
 const endings: Record<NonNullable<Alert['resolution']>, string> = {
   recovered: 'The computer recovered',
-  rule_changed: 'The rule changed',
+  rule_changed: 'The rule or the opening hours changed',
   monitoring_off: 'Monitoring was turned off',
   computer_retired: 'The computer was retired',
+  lab_outage: 'Part of a lab outage',
 }
 
 export function describeRule(rule: Schemas['AlertRuleFields'], service: string | null): string {
@@ -63,21 +64,40 @@ export function describeRule(rule: Schemas['AlertRuleFields'], service: string |
 export function AlertTable({ alerts, reload }: { alerts: Alert[]; reload: () => void }) {
   const { path, isStaff } = useOrganization()
   return (
-    <Table head={['Alert', 'Computer', 'Severity', 'Status', 'Started', '']}>
+    <Table head={['Alert', 'Computer or lab', 'Severity', 'Status', 'Started', '']}>
       {alerts.map((alert) => (
         <tr key={alert.id}>
           <td className="min-w-48">
-            <span className="font-medium">{alert.rule.name}</span>
-            <span className="block text-slate-600">
-              {describeRule(alert.rule, alert.service_title)}.
-              {alert.last_value !== null && ` Last reading ${formatPercent(alert.last_value)}.`}
-            </span>
+            {alert.computer_id ? (
+              <>
+                <span className="font-medium">{alert.rule.name}</span>
+                <span className="block text-slate-600">
+                  {describeRule(alert.rule, alert.service_title)}.
+                  {alert.last_value !== null && ` Last reading ${formatPercent(alert.last_value)}.`}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-medium">Lab outage</span>
+                <span className="block text-slate-600">
+                  {alert.last_value} computers went silent together. Check the power and the network of the lab first.
+                </span>
+              </>
+            )}
           </td>
           <td>
-            <Link className="font-medium text-sky-900 underline" to={`${path}/computers/${alert.computer_id}`}>
-              {alert.computer_name}
-            </Link>
-            <span className="block text-slate-600">{alert.lab_name}</span>
+            {alert.computer_id ? (
+              <>
+                <Link className="font-medium text-sky-900 underline" to={`${path}/computers/${alert.computer_id}`}>
+                  {alert.computer_name}
+                </Link>
+                <span className="block text-slate-600">{alert.lab_name}</span>
+              </>
+            ) : (
+              <Link className="font-medium text-sky-900 underline" to={`${path}/labs/${alert.lab_id}`}>
+                {alert.lab_name}
+              </Link>
+            )}
           </td>
           <td>
             <SeverityBadge severity={alert.severity} />
@@ -109,7 +129,7 @@ export function AlertTable({ alerts, reload }: { alerts: Alert[]; reload: () => 
                   I’m on it
                 </ActionButton>
               )}
-              {isStaff && alert.status !== 'resolved' && (
+              {isStaff && alert.computer_id && alert.status !== 'resolved' && (
                 <ActionLink to={`${path}/assistant?computer=${alert.computer_id}&alert=${alert.id}`}>
                   Diagnose with AI
                 </ActionLink>

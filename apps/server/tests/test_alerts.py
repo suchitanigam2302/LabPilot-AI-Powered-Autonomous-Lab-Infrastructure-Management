@@ -4,9 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from autopilot_server.alerts import Window, is_offline, opened_at, over_limit
-from autopilot_server.api.dashboard import find_outages
-from autopilot_server.api.schemas import HealthCount, LabSummary
+from autopilot_server.alerts import Window, is_offline, is_outage, opened_at, over_limit
 
 NOW = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)  # A Monday, 15:30 in India.
 RULE = {"duration_minutes": 10, "threshold": 90, "recovery_threshold": 80}
@@ -75,30 +73,33 @@ def test_offline(
 ) -> None:
     computer = {
         "last_seen_at": now - timedelta(minutes=silent_minutes),
+        "shut_down_at": None,
         "operating_hours": hours,
         "timezone": "Asia/Kolkata",
     }
     resumed = now - timedelta(minutes=resumed_minutes) if resumed_minutes else None
     assert is_offline(computer, 10, active, now, resumed) is expected
+    # A computer that said goodbye is never missed.
+    computer["shut_down_at"] = computer["last_seen_at"]
+    assert is_offline(computer, 10, active, now, resumed) is False
 
 
-@pytest.mark.parametrize(("offline", "total", "found"), [(2, 2, 0), (3, 5, 1), (3, 6, 0)])
+@pytest.mark.parametrize(
+    ("offline", "expected", "active", "outage"),
+    [
+        (2, 2, False, False),
+        (3, 5, False, True),
+        (3, 6, False, False),
+        # It ends only when nearly all are back, so the rest do not flood the list.
+        (6, 30, True, True),
+        (5, 30, True, False),
+        (2, 3, True, False),
+    ],
+)
 def test_a_lab_that_goes_silent_together_is_one_outage(
-    offline: int, total: int, found: int
+    offline: int, expected: int, active: bool, outage: bool
 ) -> None:
-    lab = LabSummary(
-        id="01a2b25d-b922-7b07-a798-aeec9af8ecbd",  # type: ignore[arg-type]
-        name="Lab A",
-        location="",
-        computers=total,
-        health=[HealthCount(health="offline", count=offline)],
-        reporting=0,
-        cpu_percent=None,
-        memory_percent=None,
-        disk_max_percent=None,
-        active_alerts=offline,
-    )
-    assert len(find_outages([lab])) == found
+    assert is_outage(offline, expected, active) is outage
 
 
 # --- With the database ---
@@ -162,35 +163,154 @@ def test_each_scenario_opens_exactly_its_alert_once(world: Any) -> None:
     assert (ended["status"], ended["resolution"]) == ("resolved", "recovered")
 
 
+def go_silent(world: Any, *devices: Any, minutes: int = 20) -> None:
+    for device in devices:
+        world.sql(
+            "UPDATE computers SET last_seen_at = now() - make_interval(mins => $2) "
+            "WHERE id = $1::uuid",
+            device.id,
+            minutes,
+        )
+
+
+def closed_today() -> dict[str, Any]:
+    """Opening hours on one day that is neither today nor tomorrow anywhere."""
+    day = (datetime.now(UTC) + timedelta(days=3)).strftime("%a").lower()
+    return {day: {"opens": "09:00", "closes": "10:00"}}
+
+
 @pytest.mark.db
-def test_offline_respects_operating_hours_and_the_dashboard_groups_an_outage(world: Any) -> None:
+def test_offline_alerts_wait_for_opening_hours(world: Any) -> None:
     college = world.college()
-    open_lab, closed_lab = college.add_lab("Open"), college.add_lab("Closed")
-    today = datetime.now(UTC).strftime("%a").lower()
-    other = "mon" if today != "mon" and today != "sun" else "wed"
-    hours = {other: {"opens": "09:00", "closes": "10:00"}}
-    path = f"{college.path}/labs/{closed_lab}"
-    assert college.admin.call("PATCH", path, {"operating_hours": hours}).status_code == 200
-    devices = [world.device(college, open_lab, f"OPEN-{n}") for n in range(3)]
-    world.device(college, closed_lab, "CLOSED-1")
+    labs = {
+        "Open": college.add_lab("Open"),
+        "Closed": college.add_lab("Closed", closed_today()),
+        "Unknown": college.add_lab("Unknown", None),
+    }
+    go_silent(world, *(world.device(college, lab, name) for name, lab in labs.items()))
+    world.evaluate(college)
+    assert [(a["lab_name"], a["severity"]) for a in active(college)] == [("Open", "warning")]
+    summaries = college.admin.get(f"{college.path}/dashboard").json()["labs"]
+    assert {lab["name"]: lab["hours_known"] for lab in summaries} == {
+        "Open": True,
+        "Closed": True,
+        "Unknown": False,
+    }
+    # The alert starts to work as soon as someone answers.
+    path = f"{college.path}/labs/{labs['Unknown']}"
+    assert college.admin.get(path).json()["operating_hours"] is None
+    renamed = college.admin.call("PATCH", path, {"location": "Second floor"})
+    assert renamed.json()["operating_hours"] is None
+    assert college.admin.call("PATCH", path, {"operating_hours": {}}).status_code == 200
+    world.evaluate(college)
+    assert {a["lab_name"] for a in active(college)} == {"Open", "Unknown"}
+
+
+@pytest.mark.db
+def test_an_evening_shutdown_opens_no_alerts(world: Any) -> None:
+    college = world.college()
+    lab = college.add_lab("Lab A")
+    devices = [world.device(college, lab, f"PC-{n}") for n in range(4)]
+    for device in devices:
+        device.heartbeat(executor=True)
+        assert device.shut_down().status_code == 200
+    go_silent(world, *devices, minutes=600)
+    world.evaluate(college)
+    assert active(college) == []
+    dashboard = college.admin.get(f"{college.path}/dashboard").json()
+    assert dashboard["health"] == [{"health": "switched_off", "count": 4}]
+    assert (dashboard["outages"], dashboard["attention"]) == ([], [])
+    path = f"{college.path}/computers/{devices[0].id}"
+    # The goodbye says nothing about the maintenance program, so it is still known.
+    assert college.admin.get(path).json()["executor_version"] == "0.1.0"
+    report = college.admin.get(f"{path}/diagnostic-report").json()
+    assert "switched off" in report["summary"]
+
+    # The next contact counts again, and so does the silence after it.
+    devices[0].heartbeat()
+    assert college.admin.get(path).json()["health"] == "waiting"
+    go_silent(world, devices[0])
+    world.evaluate(college)
+    assert [a["computer_name"] for a in active(college)] == ["PC-0"]
+
+
+@pytest.mark.db
+def test_a_lab_outage_is_one_alert(world: Any) -> None:
+    college = world.college()
+    lab, other = college.add_lab("Physics"), college.add_lab("Chemistry")
+    technician = college.add(world.person(), "technician", lab)
+    outsider = college.add(world.person(), "technician", other)
+    devices = [world.device(college, lab, f"PC-{n}") for n in range(5)]
+    world.device(college, other, "CHEM-1")
+
+    # One computer alone is a warning.
+    go_silent(world, devices[0])
+    world.evaluate(college)
+    [single] = active(college)
+    assert (single["computer_name"], single["severity"]) == ("PC-0", "warning")
+
+    # The power fails. The others are not yet silent for the full ten minutes.
+    go_silent(world, *devices[1:4], minutes=9)
     world.sql(
-        "UPDATE computers SET last_seen_at = now() - interval '20 minutes' WHERE org_id = $1",
+        "UPDATE computers SET last_seen_at = last_seen_at - interval '10 seconds' "
+        "WHERE org_id = $1::uuid",
         college.id,
     )
+    for _ in range(3):
+        world.evaluate(college)
+    [outage] = active(college)
+    assert (outage["computer_id"], outage["computer_name"]) == (None, None)
+    assert (outage["lab_id"], outage["lab_name"]) == (lab, "Physics")
+    assert (outage["severity"], outage["trigger_value"]) == ("critical", 4)
+    old = college.admin.get(f"{college.path}/alerts/{single['id']}").json()
+    assert (old["status"], old["resolution"]) == ("resolved", "lab_outage")
+    for person in (college.admin, technician):
+        dashboard = person.get(f"{college.path}/dashboard").json()
+        assert dashboard["outages"] == [
+            {"lab_id": lab, "lab_name": "Physics", "offline": 4, "computers": 5}
+        ]
+        assert dashboard["alerts"] == {"critical": 1, "warning": 0, "info": 0}
+    rules = college.admin.get(f"{college.path}/alert-rules").json()
+    assert sum(rule["active_alerts"] for rule in rules) == 1
+
+    # Only people of this lab see it and can take it.
+    path = f"{college.path}/alerts/{outage['id']}"
+    assert outsider.get(path).status_code == 404
+    assert outsider.post(f"{path}/acknowledge").status_code == 404
+    assert "Physics" not in outsider.get(f"{college.path}/dashboard").text
+    listed = technician.get(f"{college.path}/alerts?lab_id={lab}").json()["items"]
+    assert outage["id"] in [a["id"] for a in listed]
+    assert technician.post(f"{path}/acknowledge").json()["status"] == "acknowledged"
+    # There is no computer to diagnose.
+    college.enable_ai()
+    asked = college.diagnose(devices[0].id, alert_id=outage["id"])
+    assert asked.status_code == 404
+
+    # When the power returns, the outage ends and what is still missing is a single fault.
+    for device in devices[1:]:
+        device.heartbeat()
     world.evaluate(college)
-    assert {a["lab_name"] for a in active(college)} == {"Open"}
-    dashboard = college.admin.get(f"{college.path}/dashboard").json()
-    assert dashboard["outages"] == [
-        {"lab_id": open_lab, "lab_name": "Open", "offline": 3, "computers": 3}
-    ]
-    assert dashboard["alerts"] == {"critical": 3, "warning": 0, "info": 0}
-    devices[0].heartbeat()
-    world.evaluate(college)
-    assert len(active(college)) == 2
+    assert [(a["computer_name"], a["severity"]) for a in active(college)] == [("PC-0", "warning")]
+    assert technician.get(path).json()["resolution"] == "recovered"
 
     # Off means that nothing is watched, so nothing can be a current problem.
     college.switch(False)
     assert active(college) == []
+    world.evaluate(college)
+    assert active(college) == []
+
+
+@pytest.mark.db
+def test_an_outage_ends_when_its_lab_is_emptied(world: Any) -> None:
+    college = world.college()
+    lab, other = college.add_lab("Old"), college.add_lab("New", None)
+    devices = [world.device(college, lab, f"PC-{n}") for n in range(3)]
+    go_silent(world, *devices)
+    world.evaluate(college)
+    assert len(active(college, lab_id=lab)) == 1
+    for device in devices:
+        path = f"{college.path}/computers/{device.id}"
+        assert college.admin.call("PATCH", path, {"lab_id": other}).status_code == 200
     world.evaluate(college)
     assert active(college) == []
 

@@ -105,6 +105,75 @@ def test_a_computer_cannot_be_enrolled_twice(world: Any) -> None:
     assert again.enroll().status_code == 201
 
 
+def test_a_reinstalled_computer_gets_its_record_back(world: Any) -> None:
+    college = world.college()
+    lab = college.add_lab("A")
+    college.maintain("sync_time")
+    old = world.device(college, lab, "PC-07")
+    old.send(*range(12), cpu_percent=99)
+    old.heartbeat(executor=True)
+    path = f"{college.path}/computers/{old.id}"
+    college.admin.call("PATCH", path, {"display_name": "Next to the door"})
+    waiting = college.ask(old.id, "sync_time").json()
+    world.evaluate(college)
+    assert open_findings(college, old) == {"cpu_high": "warning"}
+
+    new = world.new_device(college.token(lab, max_uses=2, reinstall=True), "DESKTOP-X1")
+    new.fingerprint = old.fingerprint
+    new.http.headers["X-Agent-Fingerprint"] = old.fingerprint
+    assert new.enroll().status_code == 201
+    assert new.id == old.id
+    assert code_of(old.heartbeat()) == (401, "credential_revoked")
+    assert new.heartbeat().status_code == 200
+    computer = detail(college, new)
+    assert (computer["name"], computer["hostname"]) == ("Next to the door", "DESKTOP-X1")
+    # The new installation has no maintenance program, and old problems are not assumed.
+    assert computer["executor_version"] is None
+    assert open_findings(college, new) == {}
+    assert college.request(waiting["id"])["status"] == "cancelled"
+    history = college.admin.get(f"{path}/metrics").json()["points"]
+    assert any(point["cpu"] == 99 for point in history)
+    assert ("computer.reinstalled", "agent") in world.audit(college)
+    assert world.sql("SELECT count(*) FROM computers WHERE org_id = $1::uuid", college.id) == [(1,)]
+
+    # The same token also takes a computer that is new, up to its limit.
+    fresh = world.new_device(new.token, "PC-08")
+    assert fresh.enroll().status_code == 201
+    assert fresh.id != old.id
+    assert code_of(new.enroll()) == (401, "invalid_enrollment_token")
+
+
+def test_a_reinstall_token_is_limited_to_its_lab(world: Any) -> None:
+    college, stranger = world.college(), world.college("South College")
+    lab, other = college.add_lab("A"), college.add_lab("B")
+    device = world.device(college, lab)
+    copy = world.new_device(college.token(other, reinstall=True))
+    copy.fingerprint = device.fingerprint
+    assert code_of(copy.enroll()) == (409, "identity_conflict")
+    assert device.heartbeat().status_code == 200
+    listed = college.admin.get(f"{college.path}/labs/{other}/enrollment-tokens").json()
+    # The refused attempt did not use it up.
+    assert [(t["reinstall"], t["used_count"]) for t in listed] == [(True, 0)]
+    # Another organization neither reaches nor notices the record.
+    copy.token = stranger.token(stranger.add_lab("A"), reinstall=True)
+    assert copy.enroll().status_code == 201
+    assert copy.id != device.id
+    assert device.heartbeat().status_code == 200
+
+
+def test_a_reinstall_token_needs_a_recent_password(world: Any) -> None:
+    college = world.college()
+    path = f"{college.path}/labs/{college.add_lab('A')}/enrollment-tokens"
+    world.sql(
+        "UPDATE sessions SET reauthenticated_at = now() - interval '1 day' "
+        "WHERE user_id = $1::uuid",
+        college.admin.id,
+    )
+    assert college.admin.post(path, {}).status_code == 201
+    refused = college.admin.post(path, {"reinstall": True})
+    assert code_of(refused) == (403, "reauthentication_required")
+
+
 def test_a_copied_identity_is_refused_and_reported(world: Any) -> None:
     college = world.college()
     device = world.device(college, college.add_lab("A"))

@@ -26,7 +26,7 @@ from pydantic import (
     model_validator,
 )
 
-from autopilot_server.alerts import SERVICES
+from autopilot_server.alerts import SERVICES, Resolution
 from autopilot_server.authz import Role
 from autopilot_server.diagnoses import ModelReport
 from autopilot_server.security import MIN_PASSWORD_LENGTH
@@ -277,6 +277,7 @@ class OpenPeriod(Request):
 
 Day = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 # A missing day means closed. An empty schedule means always open.
+# Null means that nobody has said yet, and offline alerts stay off until then.
 OperatingHours = dict[Day, OpenPeriod]
 
 
@@ -284,7 +285,7 @@ class CreateLabRequest(Request):
     name: LabName
     location: Location = ""
     timezone: Timezone
-    operating_hours: OperatingHours = {}
+    operating_hours: OperatingHours | None = None
 
 
 class UpdateLabRequest(Request):
@@ -299,7 +300,7 @@ class Lab(BaseModel):
     name: str
     location: str
     timezone: str
-    operating_hours: OperatingHours
+    operating_hours: OperatingHours | None
     # The caller's own role here, so the web app can hide what the API would refuse.
     can_update: bool
 
@@ -391,11 +392,14 @@ Period = Literal["24h", "7d", "30d", "90d"]
 class CreateEnrollmentTokenRequest(Request):
     max_uses: Annotated[int, Field(ge=1, le=500)] = 1
     valid_hours: Annotated[int, Field(ge=1, le=168)] = 24
+    # May replace the credential of computers that are already in this lab.
+    reinstall: bool = False
 
 
 class EnrollmentToken(BaseModel):
     id: UUID
     lab_id: UUID
+    reinstall: bool
     max_uses: int
     used_count: int
     expires_at: datetime
@@ -740,8 +744,9 @@ class UpdateAlertRuleRequest(Request):
 
 class Alert(BaseModel):
     id: UUID
-    computer_id: UUID
-    computer_name: str
+    # Null for an outage of the whole lab. The values then count silent computers.
+    computer_id: UUID | None
+    computer_name: str | None
     lab_id: UUID
     lab_name: str
     rule_id: UUID
@@ -756,7 +761,7 @@ class Alert(BaseModel):
     acknowledged_at: datetime | None
     acknowledged_by_name: str | None
     resolved_at: datetime | None
-    resolution: Literal["recovered", "rule_changed", "monitoring_off", "computer_retired"] | None
+    resolution: Resolution | None
     can_acknowledge: bool
 
 
@@ -764,7 +769,7 @@ class Alert(BaseModel):
 
 
 class LabOutage(BaseModel):
-    """Most of a lab went offline, so the likely cause is power or the network."""
+    """An active alert for a lab that went silent, so the likely cause is power or the network."""
 
     lab_id: UUID
     lab_name: str
@@ -783,6 +788,8 @@ class LabSummary(BaseModel):
     memory_percent: float | None
     disk_max_percent: float | None
     active_alerts: int
+    # False: offline alerts are off for this lab.
+    hours_known: bool
 
 
 class AlertCounts(BaseModel):

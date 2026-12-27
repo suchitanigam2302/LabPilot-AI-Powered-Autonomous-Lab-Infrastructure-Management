@@ -2,12 +2,14 @@
 
 Reviewed on 2026-12-26 at commit `7764408`. The text describes that commit.
 
-**Update, 2026-12-27:** C1, C2, C3, C5 and C8 are fixed, each with tests. What remains of them:
+**Update, 2026-12-27:** C1, C2, C3, C4, C5, C8 and C9 are fixed, each with tests. What remains of them:
 
 - **C1:** not yet tried on a real lab computer.
 - **C2:** old agents are accepted but not listed anywhere (M3).
+- **C4:** the message at shutdown is not yet tried with a real shutdown of Windows. Sleep and power cuts send none. Holidays still need R5.
 - **C5:** the web app warns the college, but nothing alerts the platform team yet (SEC4).
 - **C8:** a constant attack from one address can still make it hard to sign in there with a new browser. The limit for one account (SEC7) no longer affects browsers that it used before.
+- **C9:** the maintenance program must be installed again by hand on every reinstalled computer.
 
 ## Verdict
 

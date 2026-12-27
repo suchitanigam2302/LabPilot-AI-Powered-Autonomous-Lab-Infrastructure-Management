@@ -7,6 +7,7 @@ export const healthLabels: Record<Health, { name: string; symbol: string; style:
   critical: { name: 'Critical', symbol: '✕', style: 'bg-red-100 text-red-900' },
   warning: { name: 'Warning', symbol: '!', style: 'bg-amber-100 text-amber-950' },
   offline: { name: 'Offline', symbol: '○', style: 'bg-slate-200 text-slate-900' },
+  switched_off: { name: 'Switched off', symbol: '⏻', style: 'bg-slate-100 text-slate-800' },
   waiting: { name: 'Waiting for data', symbol: '…', style: 'bg-slate-100 text-slate-800' },
   unchecked: { name: 'Checks delayed', symbol: '?', style: 'bg-amber-50 text-amber-950' },
   healthy: { name: 'Healthy', symbol: '✓', style: 'bg-emerald-100 text-emerald-950' },

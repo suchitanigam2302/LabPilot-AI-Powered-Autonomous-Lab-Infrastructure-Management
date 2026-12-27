@@ -89,6 +89,8 @@ class HeartbeatRequest(AgentRequest):
     boot_time: AwareDatetime | None = None
     # Null when the maintenance program is not installed.
     executor: ExecutorStatus | None = None
+    # The last message before the computer or the agent stops normally.
+    shutting_down: bool = False
 
 
 class HeartbeatResponse(Message):

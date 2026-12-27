@@ -39,6 +39,8 @@ PAUSED_CHECK_SECONDS = 300
 RESULTS_SECONDS = 3
 FIRST_BACKOFF_SECONDS = 5
 MAX_BACKOFF_SECONDS = 300
+# Windows allows only a few seconds during a shutdown.
+GOODBYE_SECONDS = 3
 
 
 class Accepted(BaseModel):
@@ -46,7 +48,7 @@ class Accepted(BaseModel):
 
 
 class Poster(Protocol):
-    def post(self, path: str, body: BaseModel, reply: Any) -> Any: ...
+    def post(self, path: str, body: BaseModel, reply: Any, timeout: float = ...) -> Any: ...
 
 
 class Readings:
@@ -99,7 +101,18 @@ class Runner:
         while not stop.is_set():
             self.step()
             stop.wait(1)
+        self._say_goodbye()
         log.info("agent stopped")
+
+    def _say_goodbye(self) -> None:
+        """Tell the server that the silence that follows is intended. Tried only once."""
+        if not self._settings.monitoring_enabled:
+            return
+        body = HeartbeatRequest(agent_version=__version__, shutting_down=True)
+        try:
+            self._client.post("/heartbeat", body, HeartbeatResponse, timeout=GOODBYE_SECONDS)
+        except (Unavailable, Refused) as reason:
+            log.info("the server was not told about the stop: %s", reason)
 
     def step(self) -> None:
         """Do whatever is due now."""

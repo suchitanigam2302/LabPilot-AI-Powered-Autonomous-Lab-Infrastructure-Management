@@ -14,10 +14,18 @@ OsFamily = Literal["windows", "linux"]
 Metric = Literal["cpu", "memory", "disk"]
 Window = Literal["1h", "6h", "24h", "7d"]
 Risk = Literal["low", "medium", "high"]
+# "switched_off" means that the computer said it was shutting down.
 # "waiting" means there is not enough recent data to judge.
 # "unchecked" means that data arrives but our own checks have not run lately.
 Health = Literal[
-    "healthy", "warning", "critical", "offline", "waiting", "unchecked", "monitoring_off"
+    "healthy",
+    "warning",
+    "critical",
+    "offline",
+    "switched_off",
+    "waiting",
+    "unchecked",
+    "monitoring_off",
 ]
 RequestStatus = Literal[
     "pending_approval",

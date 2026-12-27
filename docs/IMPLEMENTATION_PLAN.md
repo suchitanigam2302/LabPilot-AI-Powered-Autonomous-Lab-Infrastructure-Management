@@ -80,7 +80,7 @@ Within phases, these come first because several components rely on them:
 - Partitioning, rollups, retention
 - Fleet, lab and computer dashboards
 
-**Built beyond the first plan:** fixed-rule health findings and diagnostic reports, so problems are visible before the alerts phase. **Moved out:** credential rotation; until then, retire the computer and enroll it again.
+**Built beyond the first plan:** fixed-rule health findings and diagnostic reports, so problems are visible before the alerts phase. **Moved out:** credential rotation; until then, enroll the computer again with a token for reinstalled computers.
 
 **Status on 2026-12-26**
 

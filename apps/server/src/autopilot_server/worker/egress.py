@@ -81,7 +81,8 @@ def _known_texts() -> frozenset[str]:
     ):
         known |= set(get_args(choices))
     known |= {"person", "ai", "stopped", "disabled", "not_installed", *Role}
-    known |= {*RESULT_CODES, *REFUSAL_CODES, "maintenance_off", "action_off", "computer_retired"}
+    known |= {*RESULT_CODES, *REFUSAL_CODES, "maintenance_off", "action_off"}
+    known |= {"computer_retired", "computer_reinstalled"}
     for kind, condition in CONDITIONS.items():
         known |= {kind, condition.title, condition.explanation, *condition.steps}
     for entry in PROCESSES.values():

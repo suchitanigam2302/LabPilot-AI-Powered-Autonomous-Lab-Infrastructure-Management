@@ -34,9 +34,6 @@ FRESH = timedelta(minutes=10)
 METRICS = ("cpu_percent", "memory_percent", "disk_max_percent")
 WORST_FIRST: tuple[Health, ...] = ("critical", "offline", "warning")
 ATTENTION = 8
-# Fewer computers than this, or a smaller share, are separate faults and not an outage.
-OUTAGE_COMPUTERS = 3
-OUTAGE_SHARE = 0.6
 
 
 def _counts(rows: Iterable[Mapping[str, Any]]) -> list[HealthCount]:
@@ -53,19 +50,6 @@ def _averages(rows: Iterable[Mapping[str, Any]], now: datetime) -> dict[str, Any
     return result
 
 
-def find_outages(labs: Iterable[LabSummary]) -> list[LabOutage]:
-    found = []
-    for lab in labs:
-        offline = next((h.count for h in lab.health if h.health == "offline"), 0)
-        if offline >= OUTAGE_COMPUTERS and offline >= OUTAGE_SHARE * lab.computers:
-            found.append(
-                LabOutage(
-                    lab_id=lab.id, lab_name=lab.name, offline=offline, computers=lab.computers
-                )
-            )
-    return found
-
-
 @router.get("/dashboard")
 async def get_dashboard(access: Reader) -> Dashboard:
     scope = visible(access)
@@ -73,7 +57,8 @@ async def get_dashboard(access: Reader) -> Dashboard:
     labs = (
         await access.conn.execute(
             text(
-                "SELECT id, name, location FROM labs WHERE archived_at IS NULL "
+                "SELECT id, name, location, operating_hours IS NOT NULL AS hours_known "
+                "FROM labs WHERE archived_at IS NULL "
                 "AND (:all_labs OR id = ANY(:lab_ids)) ORDER BY lower(name)"
             ),
             {"all_labs": scope["all_labs"], "lab_ids": scope["lab_ids"]},
@@ -83,10 +68,12 @@ async def get_dashboard(access: Reader) -> Dashboard:
         await access.conn.execute(
             text(
                 """
-                SELECT c.lab_id, a.severity, count(*) AS active
-                FROM alerts a JOIN computers c ON c.id = a.computer_id
-                WHERE a.status <> 'resolved' AND (:all_labs OR c.lab_id = ANY(:lab_ids))
-                GROUP BY c.lab_id, a.severity
+                SELECT COALESCE(c.lab_id, a.lab_id) AS lab_id, a.severity, count(*) AS active,
+                    max(a.last_value) FILTER (WHERE a.lab_id IS NOT NULL)::int AS silent
+                FROM alerts a LEFT JOIN computers c ON c.id = a.computer_id
+                WHERE a.status <> 'resolved'
+                    AND (:all_labs OR COALESCE(c.lab_id, a.lab_id) = ANY(:lab_ids))
+                GROUP BY COALESCE(c.lab_id, a.lab_id), a.severity
                 """
             ),
             {"all_labs": scope["all_labs"], "lab_ids": scope["lab_ids"]},
@@ -125,9 +112,12 @@ async def get_dashboard(access: Reader) -> Dashboard:
         by_lab[row["lab_id"]].append(dict(row))
     severities: Counter[str] = Counter()
     lab_alerts: Counter[UUID] = Counter()
-    for lab_id, severity, active in alert_rows:
+    outages: dict[UUID, int] = {}
+    for lab_id, severity, active, silent in alert_rows:
         severities[severity] += active
         lab_alerts[lab_id] += active
+        if silent is not None:
+            outages[lab_id] = silent
     summaries = [
         LabSummary(
             id=lab.id,
@@ -136,6 +126,7 @@ async def get_dashboard(access: Reader) -> Dashboard:
             computers=len(by_lab[lab.id]),
             health=_counts(by_lab[lab.id]),
             active_alerts=lab_alerts[lab.id],
+            hours_known=lab.hours_known,
             **_averages(by_lab[lab.id], now),
         )
         for lab in labs
@@ -159,7 +150,13 @@ async def get_dashboard(access: Reader) -> Dashboard:
             warning=severities["warning"],
             info=severities["info"],
         ),
-        outages=find_outages(summaries),
+        outages=[
+            LabOutage(
+                lab_id=lab.id, lab_name=lab.name, offline=outages[lab.id], computers=lab.computers
+            )
+            for lab in summaries
+            if lab.id in outages
+        ],
         pending_requests=len(pending),
         pending_for_you=sum(blocked_by(row, access) is None for row in pending),
         running_actions=len(requests) - len(pending),

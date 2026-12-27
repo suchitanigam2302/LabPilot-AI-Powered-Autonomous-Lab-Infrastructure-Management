@@ -60,7 +60,13 @@ class Client:
         # Certificates are checked against the operating system's trusted list.
         self._opener = urllib.request.build_opener(_NoRedirects)
 
-    def post[Reply: BaseModel](self, path: str, body: BaseModel, reply: type[Reply]) -> Reply:
+    def post[Reply: BaseModel](
+        self,
+        path: str,
+        body: BaseModel,
+        reply: type[Reply],
+        timeout: float = TIMEOUT_SECONDS,
+    ) -> Reply:
         request = urllib.request.Request(  # noqa: S310 - check_url allows only http(s)
             f"{self._base}/agent/v1{path}",
             data=body.model_dump_json().encode(),
@@ -68,7 +74,7 @@ class Client:
             method="POST",
         )
         try:
-            with self._opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+            with self._opener.open(request, timeout=timeout) as response:
                 return reply.model_validate_json(response.read(MAX_RESPONSE_BYTES))
         except urllib.error.HTTPError as error:
             with error:

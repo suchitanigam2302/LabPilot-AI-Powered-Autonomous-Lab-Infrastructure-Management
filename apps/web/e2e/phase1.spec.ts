@@ -17,6 +17,7 @@ test('a college is set up, staffed and helped by support', async ({ browser }) =
   await menu(page, 'Labs').click()
 
   await page.getByLabel('Name').fill('Physics')
+  await page.getByLabel('When is the lab open?').selectOption('days')
   await page.getByLabel('Monday opens').fill('09:00')
   await page.getByLabel('Monday closes').fill('18:00')
   await page.getByRole('button', { name: 'Add lab' }).click()

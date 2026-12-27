@@ -11,6 +11,7 @@ import pytest
 from autopilot_agent import cli
 from autopilot_agent.client import Client, Refused, Unavailable
 from autopilot_agent.runner import Accepted, Readings, Runner
+from autopilot_agent.shutdown import on_console_event
 from autopilot_agent.store import MAX_BUFFERED, Buffer, Identity, Settings
 from autopilot_contracts import (
     CommandEvent,
@@ -67,7 +68,7 @@ class Lab:
     def true_time(self) -> datetime:
         return START + timedelta(seconds=self.seconds)
 
-    def post(self, path: str, body: Any, reply: Any) -> Any:
+    def post(self, path: str, body: Any, reply: Any, timeout: float = 15) -> Any:
         if self.failure:
             raise self.failure
         self.sent.append((path, body.model_dump(mode="json")))
@@ -309,6 +310,39 @@ def test_retries_slow_down(lab: Lab) -> None:
     lab.post = post  # type: ignore[method-assign]
     lab.run(60)
     assert 10 < attempts < 40
+
+
+def test_it_says_goodbye_once(lab: Lab) -> None:
+    stop = threading.Event()
+    stop.set()
+    lab.run(1)
+    lab.runner.run(stop)
+    goodbyes = [path for path, body in lab.sent if body.get("shutting_down")]
+    assert goodbyes == ["/heartbeat"]
+    # A server that cannot be reached does not hold up the shutdown.
+    lab.failure = Unavailable("offline")
+    lab.runner.run(stop)
+    lab.failure = None
+
+    lab.monitoring = False
+    lab.run(1)
+    sent = len(lab.sent)
+    lab.runner.run(stop)
+    assert len(lab.sent) == sent
+
+
+def test_windows_waits_for_the_goodbye() -> None:
+    stop, finished = threading.Event(), threading.Event()
+    assert on_console_event(0, stop, finished) is False  # Ctrl+C has its own handler.
+    assert not stop.is_set()
+
+    def agent() -> None:
+        stop.wait(5)
+        finished.set()
+
+    threading.Thread(target=agent).start()
+    assert on_console_event(6, stop, finished) is True
+    assert finished.is_set()
 
 
 def test_a_damaged_buffer_is_replaced(tmp_path: Path) -> None:

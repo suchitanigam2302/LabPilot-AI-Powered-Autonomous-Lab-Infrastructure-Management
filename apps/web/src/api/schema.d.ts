@@ -888,7 +888,7 @@ export interface paths {
         put?: never;
         /**
          * Acknowledge Alert
-         * @description Say that you are looking into it. Only the computer's recovery ends an alert.
+         * @description Say that you are looking into it. Only recovery ends an alert.
          */
         post: operations["acknowledge_alert"];
         delete?: never;
@@ -1284,7 +1284,10 @@ export interface paths {
          */
         get: operations["list_enrollment_tokens"];
         put?: never;
-        /** Create Enrollment Token */
+        /**
+         * Create Enrollment Token
+         * @description Create a token for new computers, or one that also accepts reinstalled ones.
+         */
         post: operations["create_enrollment_token"];
         delete?: never;
         options?: never;
@@ -2078,7 +2081,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off";
             /**
              * Lab Id
              * Format: uuid
@@ -2107,7 +2110,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off";
             /**
              * Lab Id
              * Format: uuid
@@ -2334,7 +2337,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off";
             /** Limitations */
             limitations: string[];
             /** Metrics */
@@ -2379,13 +2382,10 @@ export interface components {
             acknowledged_by_name: string | null;
             /** Can Acknowledge */
             can_acknowledge: boolean;
-            /**
-             * Computer Id
-             * Format: uuid
-             */
-            computer_id: string;
+            /** Computer Id */
+            computer_id: string | null;
             /** Computer Name */
-            computer_name: string;
+            computer_name: string | null;
             /**
              * Id
              * Format: uuid
@@ -2406,7 +2406,7 @@ export interface components {
              */
             opened_at: string;
             /** Resolution */
-            resolution: ("recovered" | "rule_changed" | "monitoring_off" | "computer_retired") | null;
+            resolution: ("recovered" | "rule_changed" | "monitoring_off" | "computer_retired" | "lab_outage") | null;
             /** Resolved At */
             resolved_at: string | null;
             rule: components["schemas"]["AlertRuleFields"];
@@ -2667,7 +2667,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off";
             /** Hostname */
             hostname: string;
             /**
@@ -2736,7 +2736,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off";
             /** Hostname */
             hostname: string;
             /**
@@ -2840,6 +2840,11 @@ export interface components {
              */
             max_uses: number;
             /**
+             * Reinstall
+             * @default false
+             */
+            reinstall: boolean;
+            /**
              * Valid Hours
              * @default 24
              */
@@ -2854,13 +2859,10 @@ export interface components {
             location: string;
             /** Name */
             name: string;
-            /**
-             * Operating Hours
-             * @default {}
-             */
-            operating_hours: {
+            /** Operating Hours */
+            operating_hours?: {
                 [key: string]: components["schemas"]["OpenPeriod"];
-            };
+            } | null;
             /** Timezone */
             timezone: string;
         };
@@ -2905,6 +2907,8 @@ export interface components {
             lab_id: string;
             /** Max Uses */
             max_uses: number;
+            /** Reinstall */
+            reinstall: boolean;
             /** Token */
             token: string;
             /** Used Count */
@@ -3244,6 +3248,8 @@ export interface components {
             lab_id: string;
             /** Max Uses */
             max_uses: number;
+            /** Reinstall */
+            reinstall: boolean;
             /** Used Count */
             used_count: number;
         };
@@ -3316,7 +3322,7 @@ export interface components {
              * Health
              * @enum {string}
              */
-            health: "healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off";
+            health: "healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off";
         };
         /** HeartbeatRequest */
         HeartbeatRequest: {
@@ -3330,6 +3336,11 @@ export interface components {
              * @default 1
              */
             protocol_version: number;
+            /**
+             * Shutting Down
+             * @default false
+             */
+            shutting_down: boolean;
         };
         /** HeartbeatResponse */
         HeartbeatResponse: {
@@ -3414,13 +3425,13 @@ export interface components {
             /** Operating Hours */
             operating_hours: {
                 [key: string]: components["schemas"]["OpenPeriod"];
-            };
+            } | null;
             /** Timezone */
             timezone: string;
         };
         /**
          * LabOutage
-         * @description Most of a lab went offline, so the likely cause is power or the network.
+         * @description An active alert for a lab that went silent, so the likely cause is power or the network.
          */
         LabOutage: {
             /** Computers */
@@ -3447,6 +3458,8 @@ export interface components {
             disk_max_percent: number | null;
             /** Health */
             health: components["schemas"]["HealthCount"][];
+            /** Hours Known */
+            hours_known: boolean;
             /**
              * Id
              * Format: uuid
@@ -4388,7 +4401,7 @@ export interface operations {
         parameters: {
             query?: {
                 lab_id?: string | null;
-                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off") | null;
+                health?: ("healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off") | null;
                 limit?: number;
                 cursor?: string | null;
             };
@@ -5792,7 +5805,7 @@ export interface operations {
                 limit?: number;
                 cursor?: string | null;
                 lab_id?: string | null;
-                health?: ("healthy" | "warning" | "critical" | "offline" | "waiting" | "unchecked" | "monitoring_off") | null;
+                health?: ("healthy" | "warning" | "critical" | "offline" | "switched_off" | "waiting" | "unchecked" | "monitoring_off") | null;
                 q?: string | null;
             };
             header?: never;

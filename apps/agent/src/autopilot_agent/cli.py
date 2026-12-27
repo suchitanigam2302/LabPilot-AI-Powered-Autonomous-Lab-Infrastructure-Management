@@ -23,6 +23,7 @@ from autopilot_agent.client import Client, Refused, Unavailable, check_url
 from autopilot_agent.exchange import Exchange
 from autopilot_agent.processes import ProcessReader
 from autopilot_agent.runner import Runner
+from autopilot_agent.shutdown import finish_before_shutdown
 from autopilot_agent.store import Buffer, Identity, default_folder, prepare_folder
 
 TOKEN_VARIABLE = "AUTOPILOT_ENROLLMENT_TOKEN"  # noqa: S105 - a variable name
@@ -107,11 +108,14 @@ def run(folder: Path, log_file: bool) -> None:
     for name in (signal.SIGINT, signal.SIGTERM):
         signal.signal(name, lambda *_: stop.set())
     buffer = Buffer(folder)
+    finished = threading.Event()
+    finish_before_shutdown(stop, finished)
     try:
         client = Client(saved.server_url, identity.fingerprint(), saved.credential)
         Runner(client, buffer, exchange=Exchange(default_exchange())).run(stop)
     finally:
         buffer.close()
+        finished.set()
 
 
 def main(argv: Sequence[str] | None = None) -> int:

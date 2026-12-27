@@ -59,6 +59,7 @@ const codes: Record<string, string> = {
   maintenance_off: 'Maintenance was turned off.',
   action_off: 'This action was turned off.',
   computer_retired: 'The computer was retired.',
+  computer_reinstalled: 'The computer was reinstalled.',
   action_changed: 'The action has changed since the request. Request it again.',
   approval_invalid: 'The approval did not match the request, so nothing was sent.',
   approver_lost_access: 'The approver no longer has the needed role, so nothing was sent.',

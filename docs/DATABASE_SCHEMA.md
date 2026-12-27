@@ -122,7 +122,7 @@ The database itself refuses access longer than 8 hours and self-approval. Expiry
 
 ### `labs`
 
-`id`, `org_id`, `name`, `location`, `timezone`, `operating_hours` (jsonb, weekly schedule), `archived_at`. Unique on `(org_id, name)` where not archived.
+`id`, `org_id`, `name`, `location`, `timezone`, `operating_hours` (jsonb null, weekly schedule), `archived_at`. Null hours mean that nobody has set them; an empty schedule means always open. Unique on `(org_id, name)` where not archived.
 
 ### `computers`
 
@@ -136,6 +136,7 @@ The database itself refuses access longer than 8 hours and self-approval. Expiry
 | `fingerprint_hash` | text | Detects cloned images; unique among an organization's active computers |
 | `identity_conflict_at` | timestamptz null | Last time another computer used this identity |
 | `last_seen_at`, `boot_time` | timestamptz | |
+| `shut_down_at` | timestamptz null | Set by the agent's last message before a normal stop, cleared by its next heartbeat |
 | `executor_version`, `executor_actions` | text, jsonb | What the maintenance program reported: its version, and its actions with their versions. Null and `{}` without one |
 | `executor_seen_at` | timestamptz null | Last report of the maintenance program |
 | `status` | text | `active`, `retired` |
@@ -144,7 +145,7 @@ Health, including offline, is computed when read and is not stored. Index: `(org
 
 ### `enrollment_tokens`
 
-`id`, `org_id`, `lab_id`, `token_hash` (unique), `max_uses`, `used_count`, `expires_at`, `revoked_at`, `created_by`. The use count is incremented atomically with a guard on `max_uses`.
+`id`, `org_id`, `lab_id`, `token_hash` (unique), `reinstall`, `max_uses`, `used_count`, `expires_at`, `revoked_at`, `created_by`. With `reinstall`, the token may replace the credential of a computer that is already in its lab. The use count is incremented atomically with a guard on `max_uses`.
 
 ### `agent_credentials`
 
@@ -188,7 +189,7 @@ Expiry drops whole partitions. The worker calls `maintain_metric_partitions()` e
 
 ### `health_findings`
 
-`id`, `org_id`, `computer_id`, `kind`, `severity` (`warning`, `critical`), `value`, `opened_at`, `resolved_at`. At most one open finding per computer and kind. The [rules](ARCHITECTURE.md#56-health-findings) are in code. Only the worker opens findings; the API can only close them, when a computer is retired or monitoring stops.
+`id`, `org_id`, `computer_id`, `kind`, `severity` (`warning`, `critical`), `value`, `opened_at`, `resolved_at`. At most one open finding per computer and kind. The [rules](ARCHITECTURE.md#56-health-findings) are in code. Only the worker opens findings; the API can only close them, when a computer is retired or reinstalled, or when monitoring stops.
 
 ## 6. Alerts
 
@@ -213,16 +214,17 @@ Expiry drops whole partitions. The worker calls `maintain_metric_partitions()` e
 
 | Column | Type | Notes |
 |---|---|---|
-| `id`, `org_id`, `computer_id`, `rule_id` | uuid | |
+| `id`, `org_id`, `rule_id` | uuid | |
+| `computer_id`, `lab_id` | uuid null | Exactly one is set. `lab_id` is an outage of the whole lab |
 | `status` | text | `open`, `acknowledged`, `resolved` |
 | `severity` | text | Copied at creation, so later rule edits do not rewrite history |
 | `rule_snapshot` | jsonb | The rule as it was when triggered |
-| `trigger_value`, `last_value` | real null | |
+| `trigger_value`, `last_value` | real null | For an outage, the number of silent computers |
 | `opened_at`, `acknowledged_at`, `resolved_at` | timestamptz | |
 | `acknowledged_by` | uuid null | |
-| `resolution` | text null | `recovered`, `rule_changed`, `monitoring_off`, `computer_retired` |
+| `resolution` | text null | `recovered`, `rule_changed`, `monitoring_off`, `computer_retired`, `lab_outage` |
 
-One active alert per computer and rule: `UNIQUE (computer_id, rule_id) WHERE status <> 'resolved'`.
+One active alert per computer or lab and rule: `UNIQUE (computer_id, rule_id) WHERE status <> 'resolved'`, and the same for `lab_id`.
 IDs are ordered by time, so lists use `(org_id, id DESC)`.
 
 ## 7. AI diagnosis

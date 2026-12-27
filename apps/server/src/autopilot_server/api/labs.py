@@ -31,6 +31,11 @@ def _view(row: RowMapping, access: OrgAccess) -> Lab:
     )
 
 
+def _json(hours: dict[str, Any] | None) -> str | None:
+    """Null stays null in the database: the opening hours are not known."""
+    return None if hours is None else json.dumps(hours)
+
+
 def _name_taken() -> ApiError:
     return ApiError(409, "name_taken", "Another lab already has this name.")
 
@@ -76,7 +81,7 @@ async def create_lab(body: CreateLabRequest, access: Creator) -> Lab:
                     {
                         **values,
                         "org": access.org_id,
-                        "operating_hours": json.dumps(values["operating_hours"]),
+                        "operating_hours": _json(values["operating_hours"]),
                     },
                 )
             )
@@ -117,7 +122,7 @@ async def update_lab(lab_id: UUID, body: UpdateLabRequest, access: Reader) -> La
                     {
                         **merged,
                         "id": lab_id,
-                        "operating_hours": json.dumps(merged["operating_hours"]),
+                        "operating_hours": _json(merged["operating_hours"]),
                     },
                 )
             )

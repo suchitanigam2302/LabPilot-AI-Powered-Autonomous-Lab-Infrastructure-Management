@@ -104,6 +104,21 @@ function LabTable({ labs }: { labs: LabSummary[] }) {
   )
 }
 
+/** Without opening hours, a computer that is switched off looks the same as a broken one. */
+function HoursMissing({ labs }: { labs: LabSummary[] }) {
+  const { path, isAdmin } = useOrganization()
+  const names = labs.filter((lab) => lab.computers > 0 && !lab.hours_known).map((lab) => lab.name)
+  if (names.length === 0) return null
+  return (
+    <div className="mb-6">
+      <Notice kind="info">
+        Offline alerts are off for {names.join(', ')}, because nobody has set the opening hours.{' '}
+        {isAdmin && <ActionLink to={`${path}/labs`}>Set opening hours</ActionLink>}
+      </Notice>
+    </div>
+  )
+}
+
 function FirstSteps() {
   const { path, isAdmin, overview } = useOrganization()
   const hasLabs = !!overview.data?.labs.length
@@ -200,6 +215,7 @@ export function Dashboard() {
                 </Notice>
               </div>
             ))}
+            <HoursMissing labs={data.labs} />
             {data.computers === 0 ? (
               <FirstSteps />
             ) : (

@@ -992,6 +992,7 @@
               "warning",
               "critical",
               "offline",
+              "switched_off",
               "waiting",
               "unchecked",
               "monitoring_off"
@@ -1059,6 +1060,7 @@
               "warning",
               "critical",
               "offline",
+              "switched_off",
               "waiting",
               "unchecked",
               "monitoring_off"
@@ -1296,6 +1298,7 @@
                 "warning",
                 "critical",
                 "offline",
+                "switched_off",
                 "waiting",
                 "unchecked",
                 "monitoring_off"
@@ -1335,6 +1338,7 @@
                 "warning",
                 "critical",
                 "offline",
+                "switched_off",
                 "waiting",
                 "unchecked",
                 "monitoring_off"
@@ -1718,6 +1722,7 @@
               "warning",
               "critical",
               "offline",
+              "switched_off",
               "waiting",
               "unchecked",
               "monitoring_off"
@@ -1881,13 +1886,27 @@
             "type": "boolean"
           },
           "computer_id": {
-            "format": "uuid",
-            "title": "Computer Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computer Id"
           },
           "computer_name": {
-            "title": "Computer Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computer Name"
           },
           "id": {
             "format": "uuid",
@@ -1926,7 +1945,8 @@
                   "recovered",
                   "rule_changed",
                   "monitoring_off",
-                  "computer_retired"
+                  "computer_retired",
+                  "lab_outage"
                 ],
                 "type": "string"
               },
@@ -2660,6 +2680,7 @@
               "warning",
               "critical",
               "offline",
+              "switched_off",
               "waiting",
               "unchecked",
               "monitoring_off"
@@ -2869,6 +2890,7 @@
               "warning",
               "critical",
               "offline",
+              "switched_off",
               "waiting",
               "unchecked",
               "monitoring_off"
@@ -3174,6 +3196,11 @@
             "title": "Max Uses",
             "type": "integer"
           },
+          "reinstall": {
+            "default": false,
+            "title": "Reinstall",
+            "type": "boolean"
+          },
           "valid_hours": {
             "default": 24,
             "maximum": 168.0,
@@ -3204,23 +3231,29 @@
             "type": "string"
           },
           "operating_hours": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/OpenPeriod"
-            },
-            "default": {},
-            "propertyNames": {
-              "enum": [
-                "mon",
-                "tue",
-                "wed",
-                "thu",
-                "fri",
-                "sat",
-                "sun"
-              ]
-            },
-            "title": "Operating Hours",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/OpenPeriod"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operating Hours"
           },
           "timezone": {
             "title": "Timezone",
@@ -3317,6 +3350,10 @@
             "title": "Max Uses",
             "type": "integer"
           },
+          "reinstall": {
+            "title": "Reinstall",
+            "type": "boolean"
+          },
           "token": {
             "title": "Token",
             "type": "string"
@@ -3329,6 +3366,7 @@
         "required": [
           "id",
           "lab_id",
+          "reinstall",
           "max_uses",
           "used_count",
           "expires_at",
@@ -4260,6 +4298,10 @@
             "title": "Max Uses",
             "type": "integer"
           },
+          "reinstall": {
+            "title": "Reinstall",
+            "type": "boolean"
+          },
           "used_count": {
             "title": "Used Count",
             "type": "integer"
@@ -4268,6 +4310,7 @@
         "required": [
           "id",
           "lab_id",
+          "reinstall",
           "max_uses",
           "used_count",
           "expires_at",
@@ -4456,6 +4499,7 @@
               "warning",
               "critical",
               "offline",
+              "switched_off",
               "waiting",
               "unchecked",
               "monitoring_off"
@@ -4506,6 +4550,11 @@
             "default": 1,
             "title": "Protocol Version",
             "type": "integer"
+          },
+          "shutting_down": {
+            "default": false,
+            "title": "Shutting Down",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4734,22 +4783,29 @@
             "type": "string"
           },
           "operating_hours": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/OpenPeriod"
-            },
-            "propertyNames": {
-              "enum": [
-                "mon",
-                "tue",
-                "wed",
-                "thu",
-                "fri",
-                "sat",
-                "sun"
-              ]
-            },
-            "title": "Operating Hours",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/OpenPeriod"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operating Hours"
           },
           "timezone": {
             "title": "Timezone",
@@ -4768,7 +4824,7 @@
         "type": "object"
       },
       "LabOutage": {
-        "description": "Most of a lab went offline, so the likely cause is power or the network.",
+        "description": "An active alert for a lab that went silent, so the likely cause is power or the network.",
         "properties": {
           "computers": {
             "title": "Computers",
@@ -4836,6 +4892,10 @@
             "title": "Health",
             "type": "array"
           },
+          "hours_known": {
+            "title": "Hours Known",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4875,7 +4935,8 @@
           "cpu_percent",
           "memory_percent",
           "disk_max_percent",
-          "active_alerts"
+          "active_alerts",
+          "hours_known"
         ],
         "title": "LabSummary",
         "type": "object"
@@ -7282,6 +7343,7 @@
                     "warning",
                     "critical",
                     "offline",
+                    "switched_off",
                     "waiting",
                     "unchecked",
                     "monitoring_off"
@@ -9334,7 +9396,7 @@
     },
     "/api/v1/orgs/{org_id}/alerts/{alert_id}/acknowledge": {
       "post": {
-        "description": "Say that you are looking into it. Only the computer's recovery ends an alert.",
+        "description": "Say that you are looking into it. Only recovery ends an alert.",
         "operationId": "acknowledge_alert",
         "parameters": [
           {
@@ -9582,6 +9644,7 @@
                     "warning",
                     "critical",
                     "offline",
+                    "switched_off",
                     "waiting",
                     "unchecked",
                     "monitoring_off"
@@ -11046,6 +11109,7 @@
         ]
       },
       "post": {
+        "description": "Create a token for new computers, or one that also accepts reinstalled ones.",
         "operationId": "create_enrollment_token",
         "parameters": [
           {

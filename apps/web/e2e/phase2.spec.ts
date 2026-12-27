@@ -31,13 +31,13 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
     stdio: 'pipe',
   })
 
-  // The worker checks every minute.
+  // The worker checks every minute: first for problems, then the alert rules a moment later.
   const row = (name: string) => page.getByRole('row', { name: new RegExp(name) })
   await expect(async () => {
     await page.reload()
     await expect(row('SIM-0004')).toContainText('Critical', { timeout: 3000 })
+    await expect(row('SIM-0001')).toContainText('Healthy', { timeout: 3000 })
   }).toPass({ timeout: 90_000 })
-  await expect(row('SIM-0001')).toContainText('Healthy')
   await expect(row('SIM-0002')).toContainText('Warning')
   await expect(row('SIM-0005')).toContainText('Warning')
   await expect(row('SIM-0006')).toContainText('Critical')
@@ -62,6 +62,25 @@ test('computers join a lab, problems are found, and monitoring can be stopped', 
   if (process.env.SCREENSHOTS) {
     await page.screenshot({ path: `${process.env.SCREENSHOTS}/report.png`, fullPage: true })
   }
+
+  // The lab is set up again from an image. The computers keep their records.
+  await menu(page, 'Computers').click()
+  await page.getByLabel('Number of computers').fill('6')
+  await page.getByRole('checkbox', { name: /Also accept reinstalled computers/ }).check()
+  await page.getByRole('button', { name: 'Create enrollment token' }).click()
+  await expect(page.getByText(/get their old record back/)).toBeVisible()
+  await expect(page.getByRole('cell', { name: /Also for reinstalled computers/ })).toBeVisible()
+  if (process.env.SCREENSHOTS) {
+    await page.screenshot({ path: `${process.env.SCREENSHOTS}/reinstall.png`, fullPage: true })
+  }
+  execFileSync('uv', ['run', '--no-sync', 'autopilot-simulator', '--count', '6'], {
+    cwd: '../..',
+    input: `${await page.getByLabel('Enrollment token').inputValue()}\n`,
+    stdio: 'pipe',
+  })
+  await page.reload()
+  await expect(page.getByText('6 of 6 computers')).toBeVisible()
+  await expect(row('Front desk')).toBeVisible()
 
   await menu(page, 'Settings').click()
   if (process.env.SCREENSHOTS) {

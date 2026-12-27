@@ -37,13 +37,15 @@ RuleManager = Annotated[
 MAX_RULES = 50
 
 ALERTS = """
-    SELECT a.*, COALESCE(c.display_name, c.hostname) AS computer_name, c.lab_id,
+    SELECT a.id, a.computer_id, a.rule_id, a.status, a.severity, a.rule_snapshot, a.trigger_value,
+        a.last_value, a.opened_at, a.acknowledged_at, a.resolved_at, a.resolution,
+        COALESCE(c.display_name, c.hostname) AS computer_name, l.id AS lab_id,
         l.name AS lab_name, u.display_name AS acknowledged_by_name
     FROM alerts a
-    JOIN computers c ON c.id = a.computer_id
-    JOIN labs l ON l.id = c.lab_id
+    LEFT JOIN computers c ON c.id = a.computer_id
+    JOIN labs l ON l.id = COALESCE(c.lab_id, a.lab_id)
     LEFT JOIN users u ON u.id = a.acknowledged_by
-    WHERE (:all_labs OR c.lab_id = ANY(:lab_ids))
+    WHERE (:all_labs OR l.id = ANY(:lab_ids))
         AND (CAST(:only_computer AS uuid) IS NULL OR c.id = :only_computer)
 """
 
@@ -55,7 +57,7 @@ def service_title(key: str | None) -> str | None:
 
 def _view(row: RowMapping, access: Access) -> Alert:
     return Alert(
-        **{k: v for k, v in row.items() if k not in ("rule_snapshot", "org_id")},
+        **{k: v for k, v in row.items() if k != "rule_snapshot"},
         rule=AlertRuleFields(**row["rule_snapshot"]),
         service_title=service_title(row["rule_snapshot"]["service_key"]),
         can_acknowledge=row["status"] == "open"
@@ -97,7 +99,7 @@ async def list_alerts(
                 {ALERTS}
                     AND (CAST(:status AS text[]) IS NULL OR a.status = ANY(:status))
                     AND (CAST(:severity AS text) IS NULL OR a.severity = :severity)
-                    AND (CAST(:lab AS uuid) IS NULL OR c.lab_id = :lab)
+                    AND (CAST(:lab AS uuid) IS NULL OR l.id = :lab)
                     AND (CAST(:computer AS uuid) IS NULL OR a.computer_id = :computer)
                     AND (CAST(:cursor AS uuid) IS NULL OR a.id < :cursor)
                 ORDER BY a.id DESC LIMIT :limit
@@ -125,7 +127,7 @@ async def get_alert(alert_id: UUID, access: Reader) -> Alert:
 
 @router.post("/alerts/{alert_id}/acknowledge")
 async def acknowledge_alert(alert_id: UUID, access: Acknowledger) -> Alert:
-    """Say that you are looking into it. Only the computer's recovery ends an alert."""
+    """Say that you are looking into it. Only recovery ends an alert."""
     row = await _load(access, alert_id)
     if not allows(access.role_in(row["lab_id"]), Permission.ALERTS_ACKNOWLEDGE):
         raise permission_denied()
@@ -138,16 +140,22 @@ async def acknowledge_alert(alert_id: UUID, access: Acknowledger) -> Alert:
     )
     if changed is None:
         raise ApiError(409, "invalid_state", "Someone already took this alert, or it ended.")
-    await access.record("alert.acknowledged", "alert", alert_id, computer_id=row["computer_id"])
+    await access.record(
+        "alert.acknowledged",
+        "alert",
+        alert_id,
+        computer_id=row["computer_id"],
+        lab_id=row["lab_id"],
+    )
     return _view(await _load(access, alert_id), access)
 
 
 # --- Rules ---
 
 RULES = """
-    SELECT r.*, l.name AS lab_name, (SELECT count(*) FROM alerts a JOIN computers c
+    SELECT r.*, l.name AS lab_name, (SELECT count(*) FROM alerts a LEFT JOIN computers c
         ON c.id = a.computer_id WHERE a.rule_id = r.id AND a.status <> 'resolved'
-        AND (:all_labs OR c.lab_id = ANY(:lab_ids))) AS active_alerts
+        AND (:all_labs OR COALESCE(c.lab_id, a.lab_id) = ANY(:lab_ids))) AS active_alerts
     FROM alert_rules r LEFT JOIN labs l ON l.id = r.lab_id
     WHERE r.archived_at IS NULL AND (:all_labs OR r.lab_id IS NULL OR r.lab_id = ANY(:lab_ids))
 """
