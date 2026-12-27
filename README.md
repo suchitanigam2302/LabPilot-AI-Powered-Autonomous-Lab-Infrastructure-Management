@@ -49,7 +49,7 @@ The first readings appear within about two minutes.
 
 **Install it as a service.** Run `sh apps/agent/packaging/build.sh`, copy `dist/agent` to the computer, then run `install.sh` (Linux with systemd) or `install.ps1` (Windows) as an administrator. Both need Python 3.12.4 or later, and Windows needs it installed for all users.
 
-> **Do not install it on real lab computers yet.** It is not code-signed (decision S5), students must first be told about monitoring (decision S7), and the Windows installer has not had a full test.
+> **Do not install it on real lab computers yet.** It is not code-signed (decision S5), students must first be told about monitoring (decision S7), and the Windows installer has not had a full test. To try it on one spare computer, follow the [Windows trial](docs/WINDOWS_TRIAL.md).
 
 If you copy disk images, enroll each computer *after* copying. With software that restores the disk at every restart, exclude the agent's data folder: `C:\ProgramData\AILabAutopilot` or `/var/lib/autopilot-agent`.
 

@@ -134,7 +134,7 @@ Three things to take away:
 - **What happens:** Both installers need Python 3.12 on every computer and internet access to download packages. Ubuntu 22.04, which the plan promises to support, offers Python 3.10, so [the Linux installer stops](../apps/agent/packaging/linux/install.sh#L8). The Windows installer has never been run. There is no uninstaller, and nothing is code-signed.
 - **Why it matters:** Installation is the first step of every sale and the main cost of supporting a fleet.
 - **Impact:** Technicians would have to visit each computer, and antivirus software may block the program.
-- **Do this:** Build one self-contained package per system (MSI and deb) that includes its own Python. Support silent installation with Group Policy or Intune, upgrades, removal and signing. Before building it, try the current agent on one spare Windows computer with the college's antivirus.
+- **Do this:** Build one self-contained package per system (MSI and deb) that includes its own Python. Support silent installation with Group Policy or Intune, upgrades, removal and signing. Before building it, try the current agent on one spare Windows computer with the college's antivirus. The steps are in the [Windows trial](WINDOWS_TRIAL.md).
 
 ---
 
