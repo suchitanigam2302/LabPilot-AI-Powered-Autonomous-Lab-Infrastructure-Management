@@ -195,8 +195,8 @@ For each row: wait until the computer is reporting, do the action, and check the
 ## 6. Faults
 
 - [ ] **Network loss:** disconnect the network for 15 minutes. The computer becomes **Offline** and an alert opens. Reconnect: within about 10 minutes the missing readings appear in the chart and the alert closes.
-- [ ] **Monitoring off:** in **Settings**, turn monitoring off and give a reason. New readings stop. Turn it on again after 10 minutes: readings return, and the pause stays empty.
-- [ ] **Reinstallation:** do the "Remove the agent" steps of part 7, but do **not** retire the computer. Wait 6 minutes. Create a token **with** "Also accept reinstalled computers" and install again. The computer keeps its old record and history, and no second one appears.
+- [ ] **Monitoring off:** in **Settings**, turn monitoring off and give a reason. New readings stop. Turn it on again after 10 minutes: readings return within about 7 minutes, because a paused agent asks only every 5 to 6, and the pause stays empty.
+- [ ] **Reinstallation:** do the "Remove the agent" steps of part 7, but do **not** retire the computer. Wait 6 minutes. Create a token **with** "Also accept reinstalled computers" and install again. LabPilot may ask for your password first. The computer keeps its old record and history, and no second one appears.
 
 ## 7. Clean up
 
