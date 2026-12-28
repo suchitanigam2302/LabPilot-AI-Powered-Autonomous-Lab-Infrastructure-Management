@@ -147,16 +147,28 @@ async def test_queries_without_any_filter_stay_inside_the_organization(
     for college, lab in ((mine, "A"), (theirs, "B")):
         assert world.device(college, college.add_lab(lab)).send(1, 2).status_code == 202
     engine = engine_for("app_api")
-    tables = [t for t in await tenant_tables(engine) if t != "jobs"]
+    tables = set(await tenant_tables(engine)) - {"jobs"}
+    checked: set[str] = set()
+    # Some tables are closed to the API. The worker reads those.
+    for role in ("app_api", "app_worker"):
+        async with engine_for(role).begin() as conn:
+            readable = [
+                table
+                for table in sorted(tables)
+                if await conn.scalar(text("SELECT has_table_privilege(:t, 'SELECT')"), {"t": table})
+            ]
+            for table in readable:
+                count = await conn.scalar(text(f"SELECT count(*) FROM {table}"))
+                assert count == 0, f"{role} can read {table} without an organization"
+            await set_organization(conn, UUID(mine.id))
+            for table in readable:
+                seen = await conn.scalars(text(f"SELECT DISTINCT org_id FROM {table}"))
+                assert set(seen.all()) <= {UUID(mine.id)}, (role, table)
+        checked.update(readable)
+    assert checked == tables
     async with engine.begin() as conn:
-        for table in tables:
-            count = await conn.scalar(text(f"SELECT count(*) FROM {table}"))
-            assert count == 0, f"{table} is readable without an organization"
         assert await conn.scalar(text("SELECT count(*) FROM organizations")) == 0
         await set_organization(conn, UUID(mine.id))
-        for table in tables:
-            seen = await conn.scalars(text(f"SELECT DISTINCT org_id FROM {table}"))
-            assert set(seen.all()) <= {UUID(mine.id)}, table
         names = await conn.scalars(text("SELECT name FROM labs"))
         assert names.all() == ["A"]
         changed = await conn.execute(text("UPDATE labs SET location = 'x'"))

@@ -2064,6 +2064,75 @@
         "title": "AlertCounts",
         "type": "object"
       },
+      "AlertEmailSettings": {
+        "description": "What one person gets by email from one organization.",
+        "properties": {
+          "can_receive": {
+            "title": "Can Receive",
+            "type": "boolean"
+          },
+          "critical": {
+            "title": "Critical",
+            "type": "boolean"
+          },
+          "lab_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Ids"
+          },
+          "quiet_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet From"
+          },
+          "quiet_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet To"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "boolean"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "can_receive",
+          "critical",
+          "summary",
+          "lab_ids",
+          "quiet_from",
+          "quiet_to",
+          "timezone"
+        ],
+        "title": "AlertEmailSettings",
+        "type": "object"
+      },
       "AlertRule": {
         "properties": {
           "active_alerts": {
@@ -6789,6 +6858,74 @@
         "title": "TotpRequest",
         "type": "object"
       },
+      "UpdateAlertEmailRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "critical": {
+            "title": "Critical",
+            "type": "boolean"
+          },
+          "lab_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Ids"
+          },
+          "quiet_from": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet From"
+          },
+          "quiet_to": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet To"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "boolean"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "critical",
+          "summary",
+          "lab_ids",
+          "quiet_from",
+          "quiet_to",
+          "timezone"
+        ],
+        "title": "UpdateAlertEmailRequest",
+        "type": "object"
+      },
       "UpdateAlertRuleRequest": {
         "additionalProperties": false,
         "description": "Null leaves a field unchanged. The metric, service and lab of a rule never change.",
@@ -9179,6 +9316,101 @@
         "summary": "Set Ai Settings",
         "tags": [
           "diagnoses"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/alert-email": {
+      "get": {
+        "description": "The caller's own choice. Nobody can see or change another person's.",
+        "operationId": "get_alert_email",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertEmailSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Alert Email",
+        "tags": [
+          "alerts"
+        ]
+      },
+      "put": {
+        "operationId": "update_alert_email",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertEmailSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Alert Email",
+        "tags": [
+          "alerts"
         ]
       }
     },

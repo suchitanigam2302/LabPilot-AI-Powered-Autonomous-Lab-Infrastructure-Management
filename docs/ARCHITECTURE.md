@@ -409,6 +409,15 @@ The worker evaluates each organization's rules every 60 s. A rule has a measure,
 - **A lab outage is one alert.** It opens when at least 3 computers and 60% of a lab are silent, because the likely cause is power or the network. Computers that were switched off normally are left out of this share. The outage replaces the alerts of its computers, and those end with the reason `lab_outage`.
 - An outage ends when fewer than 3 computers or less than 20% are silent. Computers that are still missing then get alerts of their own.
 
+### Alert emails
+
+- **Critical alerts** are emailed within about two minutes, in one email for all labs of a person. The next one follows after 15 minutes at the earliest and collects what is new. Nobody hears of the same alert twice.
+- **Everything still active** goes into one summary between 07:00 and 12:00, in the person's time zone. Without active or recovered alerts, no summary is sent.
+- **People choose** the two kinds, their labs, quiet hours and time zone. Until they do, technicians and administrators get both, and viewers none. A choice never widens access: roles are read again just before each email is written.
+- Critical alerts wait for the end of quiet hours. They are not sent if someone took them, if they ended, or if they are older than 24 hours by then.
+- Only confirmed addresses get alert emails. There is no email when an alert ends.
+- **Emails contain** the names of the college, labs and rules, and numbers of computers. They never name a computer or a person, because email passes through other companies' servers.
+
 ## 7. AI diagnosis workflow
 
 This is the built-in assistant. AI clients that staff connect themselves are described in [MCP_SPECIFICATION.md](MCP_SPECIFICATION.md#8-ai-clients-of-staff).

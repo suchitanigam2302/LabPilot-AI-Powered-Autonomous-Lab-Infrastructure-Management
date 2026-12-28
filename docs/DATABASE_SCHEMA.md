@@ -236,6 +236,16 @@ Expiry drops whole partitions. The worker calls `maintain_metric_partitions()` e
 One active alert per computer or lab and rule: `UNIQUE (computer_id, rule_id) WHERE status <> 'resolved'`, and the same for `lab_id`.
 IDs are ordered by time, so lists use `(org_id, id DESC)`.
 
+### `notification_settings`
+
+One row for each person and organization: `critical`, `summary`, `lab_ids`, `quiet_from`, `quiet_to`, `timezone`. Null means not chosen: the role, all visible labs or the time zone of the first lab applies. The worker adds `critical_sent_at` and `summary_sent_on`, and column grants keep it from changing the choices.
+
+### `alert_emails`
+
+`alert_id`, `user_id`, `org_id`, `batch_id`, `created_at`. One row for each critical alert that was put into a person's email, so none is sent twice. Kept for 7 days.
+
+The worker cannot read `users`. The `SECURITY DEFINER` function `members_with_email()` tells it only the IDs of active members of the current organization with a confirmed address.
+
 ## 7. AI diagnosis
 
 ### `diagnoses`
@@ -403,6 +413,8 @@ Row-level security isolates **organizations**. Lab-level permissions are enforce
 | `health_findings` | read, close | read/write | – |
 | `alert_rules` | read/write | read | – |
 | `alerts` | read, acknowledge, resolve | read/write | – |
+| `notification_settings` | read, write choices | read, write what was sent | – |
+| `alert_emails` | – | insert, read, delete | – |
 | `diagnoses` | read, create, stop | read, update | – |
 | `diagnosis_steps` | read | insert, read | – |
 | `ai_egress_records` | read | insert, read; can add only the reported model | – |

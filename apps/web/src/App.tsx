@@ -7,6 +7,7 @@ import { useSession } from './lib/session'
 import { Account } from './pages/Account'
 import { AuditLog, Settings } from './pages/Admin'
 import { AiAccess } from './pages/AiAccess'
+import { AlertEmail } from './pages/AlertEmail'
 import { AlertRules, Alerts } from './pages/Alerts'
 import { Assistant, AssistantSettings, DiagnosisPage } from './pages/Assistant'
 import { Computer, Report } from './pages/Computer'
@@ -94,6 +95,7 @@ export function AppRoutes() {
           <Route path="computers/:computerId/report" element={<Report />} />
           <Route path="alerts" element={<Alerts />} />
           <Route path="alerts/rules" element={<AlertRules />} />
+          <Route path="alerts/email" element={<AlertEmail />} />
           <Route path="assistant" element={<Assistant />} />
           <Route path="assistant/settings" element={<AssistantSettings />} />
           <Route path="assistant/:diagnosisId" element={<DiagnosisPage />} />

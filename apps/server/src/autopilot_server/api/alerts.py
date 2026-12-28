@@ -10,18 +10,21 @@ from sqlalchemy import RowMapping, text
 
 from autopilot_server.alerts import resolve
 from autopilot_server.api.computers import visible
-from autopilot_server.api.deps import Access, OrgAccess, RequireOrg
+from autopilot_server.api.deps import Access, OrgAccess, RequireOrg, SettingsDep
 from autopilot_server.api.errors import ApiError, not_found, permission_denied
 from autopilot_server.api.paging import Cursor, Limit, cut
 from autopilot_server.api.schemas import (
     Alert,
+    AlertEmailSettings,
     AlertRule,
     AlertRuleFields,
     CreateAlertRuleRequest,
     Page,
+    UpdateAlertEmailRequest,
     UpdateAlertRuleRequest,
 )
-from autopilot_server.authz import Permission, allows
+from autopilot_server.authz import Permission, Role, allows
+from autopilot_server.notifications import describe_person
 
 router = APIRouter(prefix="/api/v1/orgs/{org_id}", tags=["alerts"])
 # Routes narrow these to the caller's labs through visible(), _load() or _may_manage().
@@ -148,6 +151,89 @@ async def acknowledge_alert(alert_id: UUID, access: Acknowledger) -> Alert:
         lab_id=row["lab_id"],
     )
     return _view(await _load(access, alert_id), access)
+
+
+# --- Email ---
+
+
+def _own_settings(access: OrgAccess) -> None:
+    if access.actor.type == "support":
+        # Support staff look at a college for a while. Its alerts are not sent to them.
+        raise permission_denied()
+
+
+async def _email_settings(access: OrgAccess, available: bool) -> AlertEmailSettings:
+    conn = access.conn
+    row = (
+        (
+            await conn.execute(
+                text("SELECT * FROM notification_settings WHERE user_id = :user"),
+                {"user": access.user_id},
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    zones: dict[UUID, str] = {
+        lab.id: lab.timezone
+        for lab in await conn.execute(
+            text("SELECT id, timezone FROM labs WHERE archived_at IS NULL ORDER BY id")
+        )
+    }
+    roles: list[tuple[Role, UUID | None]] = [(role, lab) for lab, role in access.lab_roles.items()]
+    if access.org_role is not None:
+        roles.append((access.org_role, None))
+    person = describe_person(access.user_id, roles, dict(row or {}), zones)
+    chosen = row["lab_ids"] if row else None
+    return AlertEmailSettings(
+        can_receive=available and access.session.email_verified,
+        critical=person.critical,
+        summary=person.summary,
+        lab_ids=None if chosen is None else sorted(person.labs or ()),
+        quiet_from=f"{person.quiet_from:%H:%M}" if person.quiet_from else None,
+        quiet_to=f"{person.quiet_to:%H:%M}" if person.quiet_to else None,
+        timezone=person.timezone,
+    )
+
+
+@router.get("/alert-email")
+async def get_alert_email(access: Reader, settings: SettingsDep) -> AlertEmailSettings:
+    """The caller's own choice. Nobody can see or change another person's."""
+    _own_settings(access)
+    return await _email_settings(access, bool(settings.mail_from))
+
+
+@router.put("/alert-email")
+async def update_alert_email(
+    body: UpdateAlertEmailRequest, access: Reader, settings: SettingsDep
+) -> AlertEmailSettings:
+    _own_settings(access)
+    if body.lab_ids is not None:
+        known = await access.conn.scalar(
+            text(
+                "SELECT count(*) FROM labs WHERE id = ANY(:labs) AND archived_at IS NULL "
+                "AND (:all_labs OR id = ANY(:lab_ids))"
+            ),
+            {"labs": body.lab_ids, **_scope(access)},
+        )
+        if known != len(set(body.lab_ids)):
+            raise not_found()
+    await access.conn.execute(
+        text(
+            """
+            INSERT INTO notification_settings (org_id, user_id, critical, summary, lab_ids,
+                quiet_from, quiet_to, timezone)
+            VALUES (:org, :user, :critical, :summary, :lab_ids, CAST(CAST(:quiet_from AS text)
+                AS time), CAST(CAST(:quiet_to AS text) AS time), :timezone)
+            ON CONFLICT (org_id, user_id) DO UPDATE SET critical = excluded.critical,
+                summary = excluded.summary, lab_ids = excluded.lab_ids,
+                quiet_from = excluded.quiet_from, quiet_to = excluded.quiet_to,
+                timezone = excluded.timezone
+            """
+        ),
+        {**body.model_dump(), "org": access.org_id, "user": access.user_id},
+    )
+    return await _email_settings(access, bool(settings.mail_from))
 
 
 # --- Rules ---

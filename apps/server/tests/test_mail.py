@@ -14,7 +14,7 @@ from autopilot_server.api.main import create_app
 from autopilot_server.config import MailSettings, WorkerSettings
 from autopilot_server.db.engine import create_engine
 from autopilot_server.mail import QUEUE
-from autopilot_server.worker.mail import SUBJECTS, Mailer
+from autopilot_server.worker.mail import KINDS, Mailer
 from autopilot_server.worker.main import run_once
 from fastapi.testclient import TestClient
 from pydantic import PostgresDsn, ValidationError
@@ -53,7 +53,7 @@ class Post:
         async def work() -> None:
             engine = create_engine(self.settings())
             mailer = Mailer(self.settings(), self.send)
-            handlers = {f"mail.{kind}": mailer.handle for kind in SUBJECTS}
+            handlers = {f"mail.{kind}": mailer.handle for kind in KINDS}
             while await run_once(engine, "w", handlers, queues=(QUEUE,)):
                 pass
             await engine.dispose()

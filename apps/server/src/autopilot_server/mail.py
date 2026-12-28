@@ -35,3 +35,27 @@ async def request_invitation_mail(conn: AsyncConnection, org_id: UUID, invitatio
         payload={"invitation_id": str(invitation_id)},
         max_attempts=ATTEMPTS,
     )
+
+
+async def request_alert_mail(
+    conn: AsyncConnection, org_id: UUID, user_id: UUID, batch_id: UUID
+) -> None:
+    await jobs.enqueue(
+        conn,
+        queue=QUEUE,
+        kind="mail.alerts",
+        org_id=org_id,
+        payload={"user_id": str(user_id), "batch_id": str(batch_id)},
+        max_attempts=ATTEMPTS,
+    )
+
+
+async def request_summary_mail(conn: AsyncConnection, org_id: UUID, user_id: UUID) -> None:
+    await jobs.enqueue(
+        conn,
+        queue=QUEUE,
+        kind="mail.summary",
+        org_id=org_id,
+        payload={"user_id": str(user_id)},
+        max_attempts=ATTEMPTS,
+    )

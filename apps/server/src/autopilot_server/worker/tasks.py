@@ -15,6 +15,7 @@ from autopilot_server.alerts import evaluate_alerts
 from autopilot_server.db import jobs
 from autopilot_server.db.context import set_organization
 from autopilot_server.health import evaluate_organization
+from autopilot_server.notifications import send_due
 
 # Covers samples that a computer held back during a 24-hour outage.
 ROLLUP_HOURS = 26
@@ -62,6 +63,10 @@ async def check_alert_rules(engine: AsyncEngine, job: jobs.Job) -> None:
     await _in_organization(engine, job, evaluate_alerts)
 
 
+async def send_alert_emails(engine: AsyncEngine, job: jobs.Job) -> None:
+    await _in_organization(engine, job, send_due)
+
+
 async def roll_up_metrics(engine: AsyncEngine, job: jobs.Job) -> None:
     await _in_organization(engine, job, roll_up)
 
@@ -91,6 +96,7 @@ async def mark_alive(conn: AsyncConnection) -> None:
 HANDLERS: Mapping[str, Callable[[AsyncEngine, jobs.Job], Awaitable[None]]] = {
     "health.evaluate": evaluate_health,
     "alerts.evaluate": check_alert_rules,
+    "alerts.email": send_alert_emails,
     "metrics.roll_up": roll_up_metrics,
     "metrics.clean_up": clean_up,
 }
@@ -107,15 +113,19 @@ class Scheduler:
         # Findings first: rules about services build on them.
         "health.evaluate": 60,
         "alerts.evaluate": 60,
+        "alerts.email": 60,
     }
 
-    def __init__(self) -> None:
+    def __init__(self, *, alert_emails: bool = False) -> None:
         self._due = dict.fromkeys(self.EVERY_SECONDS, 0.0)
+        if not alert_emails:
+            # Without a mail server, they would only pile up and fail.
+            del self._due["alerts.email"]
 
     async def tick(self, engine: AsyncEngine) -> None:
         now = time.monotonic()
         for kind, seconds in self.EVERY_SECONDS.items():
-            if now < self._due[kind]:
+            if kind not in self._due or now < self._due[kind]:
                 continue
             async with engine.begin() as conn:
                 await self.enqueue(conn, kind)

@@ -810,6 +810,37 @@ class LabSummary(BaseModel):
     hours_known: bool
 
 
+class AlertEmailSettings(BaseModel):
+    """What one person gets by email from one organization."""
+
+    # False: this server sends no email, or the address is not confirmed yet.
+    can_receive: bool
+    critical: bool
+    summary: bool
+    # Null: every lab that the person may see.
+    lab_ids: list[UUID] | None
+    quiet_from: str | None
+    quiet_to: str | None
+    timezone: str
+
+
+class UpdateAlertEmailRequest(Request):
+    critical: bool
+    summary: bool
+    lab_ids: Annotated[list[UUID], Field(min_length=1, max_length=500)] | None
+    quiet_from: ClockTime | None
+    quiet_to: ClockTime | None
+    timezone: Timezone
+
+    @model_validator(mode="after")
+    def quiet_hours_are_complete(self) -> Self:
+        if (self.quiet_from is None) != (self.quiet_to is None):
+            raise ValueError("quiet hours need a start and an end")
+        if self.quiet_from is not None and self.quiet_from == self.quiet_to:
+            raise ValueError("quiet hours must not start and end at the same time")
+        return self
+
+
 class AlertCounts(BaseModel):
     """Alerts that have not ended."""
 

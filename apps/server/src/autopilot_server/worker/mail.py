@@ -1,4 +1,4 @@
-"""Sends account emails. Links are created here, so they are never stored or logged."""
+"""Sends emails. Links are created here, so they are never stored or logged."""
 
 import asyncio
 import smtplib
@@ -15,6 +15,7 @@ from autopilot_server.db import jobs
 from autopilot_server.db.context import set_organization
 from autopilot_server.security import digest, new_token
 from autopilot_server.smtp import PRODUCT, Send, deliver, write
+from autopilot_server.worker import alert_mail
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -62,6 +63,9 @@ PAGES: Mapping[str, str] = {
 }
 
 
+KINDS = (*SUBJECTS, *alert_mail.KINDS)
+
+
 class MailFailed(Exception):
     """Carries only a short reason, because SMTP errors contain addresses."""
 
@@ -79,6 +83,26 @@ class Mailer:
         if not self._settings.smtp_host:
             raise MailFailed("not_set_up")
         kind = job.kind.removeprefix("mail.")
+        if kind in alert_mail.KINDS:
+            message = await self._about_alerts(engine, job)
+        else:
+            message = await self._about_account(engine, job, kind)
+        if message is None:
+            return  # Withdrawn, disabled or already done in the meantime.
+        await self._deliver(message, job)
+
+    async def _about_alerts(self, engine: AsyncEngine, job: jobs.Job) -> EmailMessage | None:
+        async with engine.begin() as conn:
+            found = await alert_mail.write_mail(conn, job, self._settings.web_url)
+            if found is None:
+                return None
+            user, subject, body = found
+            address = await conn.scalar(text("SELECT account_address(:user)"), {"user": user})
+        return write(self._settings, address, subject, body) if address else None
+
+    async def _about_account(
+        self, engine: AsyncEngine, job: jobs.Job, kind: str
+    ) -> EmailMessage | None:
         web = self._settings.web_url
         token = new_token()
         link = f"{web}{PAGES[kind]}{token}" if kind in PAGES else f"{web}/sign-in"
@@ -97,7 +121,7 @@ class Mailer:
                 address = row.email if row else None
                 values["organization"] = row.org_name if row else ""
             elif job.payload["user_id"] is None:
-                return
+                return None
             else:
                 parameters: dict[str, object] = {"user": UUID(job.payload["user_id"])}
                 statement = "SELECT account_address(:user)"
@@ -105,9 +129,9 @@ class Mailer:
                     statement = "SELECT create_account_link(:user, :kind, :hash)"
                     parameters |= {"kind": kind, "hash": digest(token)}
                 address = await conn.scalar(text(statement), parameters)
-        if address is None:
-            return  # Withdrawn, disabled or already done in the meantime.
-        message = compose(self._settings, kind, address, **values)
+        return compose(self._settings, kind, address, **values) if address else None
+
+    async def _deliver(self, message: EmailMessage, job: jobs.Job) -> None:
         try:
             await asyncio.to_thread(self._send, self._settings, message)
         except smtplib.SMTPRecipientsRefused as error:

@@ -2,7 +2,7 @@
 
 Monitors computers in college labs, diagnoses problems with AI, and runs approved maintenance actions.
 
-**Status:** Phase 4. Colleges get a dashboard, alerts, monitoring history, an AI assistant and approved maintenance actions. The assistant has not been used with Gemini itself yet, and the executor is not released for real lab computers. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+**Status:** Phase 4. Colleges get a dashboard, alerts with email, monitoring history, an AI assistant and approved maintenance actions. The assistant has not been used with Gemini itself yet, and the executor is not released for real lab computers. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Start
 

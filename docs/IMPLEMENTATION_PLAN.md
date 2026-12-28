@@ -308,7 +308,7 @@ S1, S2 and S8 are settled. See section 6.1.
 | Is single sign-on needed for the pilot? | No; passwords with multi-factor first, OIDC later |
 | How long must audit records be kept? | 24 months |
 | Are the six initial actions the right ones? | Yes; confirm with lab staff |
-| Which notifications are needed? | In-app only; email later |
+| Which notifications are needed? | In-app and [email](ARCHITECTURE.md#alert-emails); a webhook later |
 
 ## 7. Definition of done
 

@@ -153,6 +153,7 @@ Gaps are omitted rather than filled, so charts show missing data honestly.
 | `GET …/alerts` | viewer | Filter by status, severity, lab and computer |
 | `GET …/alerts/{id}` | viewer | Includes the rule as it was when triggered |
 | `POST …/alerts/{id}/acknowledge` | technician | Take ownership |
+| `GET, PUT …/alert-email` | viewer | The caller's own [alert emails](ARCHITECTURE.md#alert-emails): kinds, labs, quiet hours and time zone. Not for support staff. A lab that the caller cannot see gives `404` |
 | `GET …/alert-rules` | viewer | List |
 | `POST, PATCH, DELETE …/alert-rules[/{id}]` | lab_admin for a lab rule, org_admin for an organization-wide rule | Manage |
 

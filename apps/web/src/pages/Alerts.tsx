@@ -186,7 +186,7 @@ function AlertList({ query, filtered }: { query: string; filtered: boolean }) {
 }
 
 export function Alerts() {
-  const { overview } = useOrganization()
+  const { overview, organization } = useOrganization()
   const [search, setSearch] = useSearchParams()
   const show = (search.get('show') ?? 'active') as keyof typeof shown
   const severity = search.get('severity') ?? ''
@@ -205,6 +205,11 @@ export function Alerts() {
   return (
     <>
       <PageTitle title="Alerts" about="An alert ends by itself when the computer recovers.">
+        {!organization.support_expires_at && (
+          <ActionLink look="secondary" to="email">
+            My emails
+          </ActionLink>
+        )}
         <ActionLink look="secondary" to="rules">
           Alert rules
         </ActionLink>

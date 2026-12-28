@@ -254,5 +254,5 @@ Change the value, then run `labpilot up --detach --wait`.
 - **Secrets are in one file**, `.env.production`. Containers get them as files, not as visible settings. Anyone with root or Docker rights on the server can read them, so keep that group small. A secret manager is the next step.
 - **Request limits** for agents and AI clients count per container, so two containers allow twice as much ([SEC3](PRODUCTION_REVIEW.md)). Limits for signing in are shared.
 - **Outgoing connections** of the containers are not restricted.
-- **Email** that fails is tried again for about 40 minutes, then given up. The person can ask again.
+- **Email** that fails is tried again for about 40 minutes, then given up. A person can ask again for a link. A lost alert email is not repeated, but an alert that lasts appears in the next morning summary.
 - **AI** needs `--profile ai`, a provider and [decision S3](IMPLEMENTATION_PLAN.md#62-open-security-decisions). It has not been tried in this setup.

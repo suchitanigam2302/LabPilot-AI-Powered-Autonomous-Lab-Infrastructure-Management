@@ -21,7 +21,7 @@ from autopilot_server.error_reports import ErrorReporter
 from autopilot_server.logging import configure_logging
 from autopilot_server.mail import QUEUE as MAIL_QUEUE
 from autopilot_server.worker import diagnosis, tasks
-from autopilot_server.worker.mail import SUBJECTS, Mailer, MailFailed
+from autopilot_server.worker.mail import KINDS, Mailer, MailFailed
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -119,10 +119,10 @@ async def run(settings: WorkerSettings, stop: asyncio.Event) -> None:
     engine = create_engine(settings)
     worker_id = f"worker-{uuid4()}"
     log.info("worker_started", worker_id=worker_id)
-    scheduler = tasks.Scheduler()
+    scheduler = tasks.Scheduler(alert_emails=bool(settings.smtp_host))
     runner = diagnosis.Runner(settings)
     mailer = Mailer(settings)
-    mails = {f"mail.{kind}": mailer.handle for kind in SUBJECTS}
+    mails = {f"mail.{kind}": mailer.handle for kind in KINDS}
     errors = ErrorReporter("worker")
     others = [
         asyncio.create_task(errors.run(engine)),

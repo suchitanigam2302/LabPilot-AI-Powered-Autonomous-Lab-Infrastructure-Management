@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PASSWORD, newPerson, register } from './people'
+import { PASSWORD, addLab, createCollege, menu, newPerson, register, turnOnMfa } from './people'
 
 const MAILBOX = process.env.MAILBOX_URL ?? 'http://localhost:8025'
 
@@ -59,4 +59,28 @@ test('an address is confirmed and a forgotten password replaced by email', async
   await other.getByLabel('New password').fill('green mountain teacup')
   await other.getByRole('button', { name: 'Change password' }).click()
   await expect(other.getByRole('alert')).toBeVisible()
+})
+
+test('people choose which alerts they get by email', async ({ browser }) => {
+  const person = await newPerson(browser, 'Nia Notified')
+  const { page } = person
+  await register(person)
+  await turnOnMfa(page)
+  const college = `Mail College ${Date.now()}`
+  await createCollege(page, college)
+  await addLab(page, 'Physics')
+  await addLab(page, 'Chemistry')
+  await menu(page, 'Alerts').click()
+  await page.getByRole('link', { name: 'My emails' }).click()
+  await page.getByLabel('All my labs, also new ones').uncheck()
+  await page.getByLabel('Chemistry').check()
+  await page.getByLabel('Send nothing during these hours').check()
+  await page.getByLabel('From', { exact: true }).fill('18:30')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByLabel('Chemistry')).toBeChecked()
+  await expect(page.getByLabel('Physics')).not.toBeChecked()
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('18:30')
 })
